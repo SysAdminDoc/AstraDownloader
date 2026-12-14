@@ -13,6 +13,67 @@ from unittest import mock
 import astra_downloader as ad
 
 
+ONEFILE_PARENT_ENV = {
+    "_PYI_ARCHIVE_FILE": r"C:\Users\me\AppData\Local\AstraDownloader\AstraDownloader.exe",
+    "_PYI_APPLICATION_HOME_DIR": r"C:\Users\me\AppData\Local\Temp\_MEI123456",
+    "_PYI_PARENT_PROCESS_LEVEL": "1",
+    "KEEP_ME": "yes",
+}
+
+
+class OnefileChildEnvironmentTests(unittest.TestCase):
+    """Every launch of the app's own exe must unpack for itself.
+
+    A child that inherits the one-file parent's _PYI_* variables runs from the
+    parent's unpack folder, which is gone once the parent closes for an update.
+    """
+
+    def assert_fresh(self, env):
+        self.assertIsNotNone(env, "the child inherited the parent's environment unchanged")
+        self.assertFalse([key for key in env if key.upper().startswith("_PYI_")])
+        self.assertEqual(env["PYINSTALLER_RESET_ENVIRONMENT"], "1")
+        self.assertEqual(env["KEEP_ME"], "yes")
+
+    def test_staged_health_probe(self):
+        with mock.patch.dict(ad.os.environ, ONEFILE_PARENT_ENV), \
+                mock.patch.object(ad.subprocess, "run") as run:
+            run.return_value.returncode = 0
+            self.assertTrue(ad.probe_companion_update_binary("C:/x/AstraDownloader.exe", "2.19.1"))
+        self.assert_fresh(run.call_args.kwargs.get("env"))
+
+    def test_managed_launch(self):
+        with mock.patch.dict(ad.os.environ, ONEFILE_PARENT_ENV), \
+                mock.patch.object(ad.subprocess, "Popen") as popen:
+            ad._launch_managed_executable(Path("C:/x/AstraDownloader.exe"), ["--background"])
+        self.assert_fresh(popen.call_args.kwargs.get("env"))
+
+    def test_update_helpers_and_what_they_start(self):
+        for platform, helper_glob in (("win32", "*.ps1"), ("linux", "*.py")):
+            with self.subTest(platform=platform), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                target = root / "AstraDownloader.exe"
+                source = root / ".AstraDownloader.update.test.exe"
+                target.write_bytes(b"old-companion")
+                source.write_bytes(b"new-companion")
+                with mock.patch.dict(ad.os.environ, ONEFILE_PARENT_ENV), \
+                        mock.patch.object(ad, "INSTALL_DIR", root), \
+                        mock.patch.object(ad.sys, "platform", platform), \
+                        mock.patch.object(ad.subprocess, "Popen") as popen:
+                    ad.schedule_companion_update_restart(
+                        source, target, ["--start-server"], pid=2147483646,
+                        expected_sha256=hashlib.sha256(source.read_bytes()).hexdigest(),
+                        expected_version="99.0.0", previous_version="98.0.0",
+                    )
+                self.assertEqual(len(list(root.glob(".AstraDownloader.apply-update." + helper_glob))), 1)
+                self.assert_fresh(popen.call_args.kwargs.get("env"))
+
+    def test_builder_does_not_touch_the_running_environment(self):
+        with mock.patch.dict(ad.os.environ, ONEFILE_PARENT_ENV):
+            ad.fresh_app_child_env()
+            self.assertEqual(ad.os.environ["_PYI_PARENT_PROCESS_LEVEL"], "1")
+            self.assertNotIn("PYINSTALLER_RESET_ENVIRONMENT", ad.os.environ)
+
+
 class WindowsUpdateActivationTests(unittest.TestCase):
     def _helper(self, root):
         target = root / "AstraDownloader.exe"
@@ -116,8 +177,11 @@ function Write-RecoveryState($Status, $ActiveVersion, $RollbackVersion, $ErrorCo
                     self.assertEqual(recovery["error_code"], outcome)
                 self.assertEqual(recovery["status"], expected_status, (recovery, result.stdout, result.stderr))
                 self.assertEqual(target.read_bytes(), b"new-companion" if outcome == "active" else b"old-companion")
+                # The app has already closed for the swap, so a staged build that
+                # fails its check must bring the unchanged copy back.
                 self.assertEqual(target.with_name(target.name + ".relaunched").exists(),
-                                 outcome in {"active", "rolled-back", "sidecar-rollback", "locked-sidecar"})
+                                 outcome in {"active", "rolled-back", "sidecar-rollback", "locked-sidecar",
+                                             "activation-failed"})
                 self.assertEqual(sidecar.exists(), has_sidecar)
                 if has_sidecar:
                     expected_hash = new_hash if outcome == "active" else old_hash

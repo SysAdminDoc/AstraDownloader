@@ -10,6 +10,13 @@ Releases before 2.0.0 were made from the
 program lived as a companion service. That history is preserved in this
 repository's git log.
 
+## [Unreleased]
+
+### Fixed
+
+- Updating itself works now. In 2.19.0 the app closed to install a new release and then stayed closed, because the copy it started to check the installed version tried to run from the closing app's temporary folder, which was already gone, and hung. The update gave up after 30 seconds and didn't restart anything. Every copy Astra starts of itself now begins clean.
+- If an update fails its checks before anything is replaced, Astra starts your current version again instead of leaving it closed.
+
 ## [2.19.0] - 2026-12-14
 
 ### Added

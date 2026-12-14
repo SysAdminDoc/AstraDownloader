@@ -3664,6 +3664,7 @@ def probe_companion_update_binary(path, expected_version, timeout=30):
             text=True,
             timeout=timeout,
             creationflags=CREATE_NO_WINDOW,
+            env=fresh_app_child_env(),
         )
     except Exception as exc:  # noqa: BLE001
         write_persistent_log(f'Companion staged health check could not launch: {exc}')
@@ -4087,6 +4088,17 @@ try {
             Write-RecoveryState 'rollback-failed' '' $PreviousVersion 'rollback-verification-failed'
         }
     } else {
+        # The app closes on its own once it schedules this helper, so a failure
+        # before the swap still has to bring the unchanged copy back. If it
+        # can't be stopped it is still running and needs no relaunch.
+        if (-not $stopped -and $failureCode -ne 'process-shutdown-failed') {
+            try {
+                Wait-CompanionExit
+                $stopped = $true
+            } catch {
+                $stopped = $false
+            }
+        }
         # A failed copy can leave the unchanged old executable healthy.
         if ($stopped -and (Test-Path -LiteralPath $TargetPath)) {
             $restartVerified = Test-Companion $TargetPath $PreviousVersion
@@ -4120,7 +4132,9 @@ try {
             '-ExpectedVersion', expected_version,
             '-PreviousVersion', previous_version,
         ]
-        subprocess.Popen(args, creationflags=CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP)
+        # The helper's probes and relaunch inherit this environment.
+        subprocess.Popen(args, creationflags=CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP,
+                         env=fresh_app_child_env())
     else:
         script = INSTALL_DIR / f".AstraDownloader.apply-update.{uuid.uuid4().hex}.py"
         script.write_text('''\
@@ -4237,7 +4251,7 @@ finally:
             sys.executable, str(script), str(current_pid), str(update), str(target),
             str(backup), str(state_path), expected_digest, expected_version,
             previous_version,
-        ] + restart_args)
+        ] + restart_args, env=fresh_app_child_env())
     return {
         'scheduled': True, 'target': str(target), 'source': str(update),
         'rollback': str(backup), 'active_version': expected_version,
@@ -4986,6 +5000,23 @@ def is_frozen_app():
     return bool(getattr(sys, "frozen", False))
 
 
+def fresh_app_child_env(environ=None):
+    """Environment for starting a copy of this app as its own process.
+
+    A PyInstaller one-file parent hands every child _PYI_* variables that name
+    its archive and unpack folder. A child started from the same executable
+    path reads them as its own, skips unpacking and runs from the parent's
+    folder. That folder is deleted when the parent exits, so the update
+    helper's health probes and relaunch hung on a bootloader error once the
+    app had closed for the swap. Dropping the variables and setting
+    PyInstaller's reset switch makes every self-launch unpack for itself.
+    """
+    source = os.environ if environ is None else environ
+    env = {key: value for key, value in source.items() if not key.upper().startswith('_PYI_')}
+    env['PYINSTALLER_RESET_ENVIRONMENT'] = '1'
+    return env
+
+
 def is_portable_mode():
     """Return whether this process must avoid per-user installation state."""
     return bool(PORTABLE_MODE)
@@ -5170,6 +5201,7 @@ def _launch_managed_executable(target, args):
     subprocess.Popen(
         [str(target), *args], cwd=str(Path(target).parent),
         creationflags=CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP,
+        env=fresh_app_child_env(),
     )
 
 
