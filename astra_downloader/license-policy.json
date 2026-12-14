@@ -119,7 +119,7 @@
     {
       "key": "yt-dlp",
       "name": "yt-dlp.exe",
-      "version": "2026.08.19",
+      "version": "2026.12.12",
       "licenseExpression": "GPL-3.0-or-later",
       "licenseReviewed": true,
       "decision": "approved",
@@ -130,13 +130,13 @@
       "obligations": [
         "Record the resolved release version and SHA-256, and ship the executable's THIRD_PARTY_LICENSES plus GPL corresponding-source route."
       ],
-      "sha256": "66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a",
-      "approvalEvidence": "Resolved at staging from the publisher's own checksum sidecar: yt-dlp.exe at 2026.08.19 is SHA-256 66674953fe251b89f4d08c5f0e35e0728679bd67ab3d7d05c0562af101dd3e7a, read from https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS. The application downloads the same rolling alias and verifies it against the same sidecar before use, so the reviewed bytes and the shipped bytes are the same check. A dated pin was examined and rejected: FFmpeg-Builds prunes its dated tags, which would break first-run setup once the pin aged out."
+      "sha256": "4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6",
+      "approvalEvidence": "Resolved at staging from the publisher's own checksum sidecar: yt-dlp.exe at 2026.12.12 is SHA-256 4ecf269cf8d492df9a1e5c8b52658a2b531bb18cb7739045229707fa3d8c76b6, read from https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS. The application downloads the same rolling alias and verifies it against the same sidecar before use, so the reviewed bytes and the shipped bytes are the same check. A dated pin was examined and rejected: FFmpeg-Builds prunes its dated tags, which would break first-run setup once the pin aged out."
     },
     {
       "key": "ffmpeg",
       "name": "FFmpeg GPL build",
-      "version": "master-2026-10-09T192510Z",
+      "version": "master-2026-12-14T051110Z",
       "licenseExpression": "GPL-3.0-or-later",
       "licenseReviewed": true,
       "decision": "approved",
@@ -147,13 +147,13 @@
       "obligations": [
         "Record the resolved build version and SHA-256, identify the exact configured license, retain notices, and provide corresponding source for the distributed GPL build."
       ],
-      "sha256": "fb71a8ae1cfa93b714cf044e50918cd2fc8d67583e71ebe1d32a1c5be2ca2e8c",
-      "approvalEvidence": "Resolved at staging from the publisher's own checksum sidecar: ffmpeg-master-latest-win64-gpl.zip at master-2026-10-09T192510Z is SHA-256 fb71a8ae1cfa93b714cf044e50918cd2fc8d67583e71ebe1d32a1c5be2ca2e8c, read from https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/checksums.sha256. The application downloads the same rolling alias and verifies it against the same sidecar before use, so the reviewed bytes and the shipped bytes are the same check. A dated pin was examined and rejected: FFmpeg-Builds prunes its dated tags, which would break first-run setup once the pin aged out."
+      "sha256": "1cf919a570b4eb9452b644515bc73fb89e1776c830138285f453c6123f9ebc2f",
+      "approvalEvidence": "Resolved at staging from the publisher's own checksum sidecar: ffmpeg-master-latest-win64-gpl.zip at master-2026-12-14T051110Z is SHA-256 1cf919a570b4eb9452b644515bc73fb89e1776c830138285f453c6123f9ebc2f, read from https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/checksums.sha256. The application downloads the same rolling alias and verifies it against the same sidecar before use, so the reviewed bytes and the shipped bytes are the same check. A dated pin was examined and rejected: FFmpeg-Builds prunes its dated tags, which would break first-run setup once the pin aged out."
     },
     {
       "key": "deno",
       "name": "Deno runtime",
-      "version": "2.9.7",
+      "version": "2.9.9",
       "licenseExpression": "MIT",
       "licenseReviewed": true,
       "decision": "approved",
@@ -164,8 +164,8 @@
       "obligations": [
         "Record the resolved release version and SHA-256 and retain the MIT notice."
       ],
-      "sha256": "a0c3101b4158d1dfb7d6a78a7bf0f3de80c96bb423c152beec8beb22786f2238",
-      "approvalEvidence": "Resolved at staging from the publisher's own checksum sidecar: deno-x86_64-pc-windows-msvc.zip at 2.9.7 is SHA-256 a0c3101b4158d1dfb7d6a78a7bf0f3de80c96bb423c152beec8beb22786f2238, read from https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip.sha256sum. The application downloads the same rolling alias and verifies it against the same sidecar before use, so the reviewed bytes and the shipped bytes are the same check. A dated pin was examined and rejected: FFmpeg-Builds prunes its dated tags, which would break first-run setup once the pin aged out."
+      "sha256": "efdeb5d780faba02b4af2dddaaae6b360c188f97f0e43774df56e0240b7aeade",
+      "approvalEvidence": "Resolved at staging from the publisher's own checksum sidecar: deno-x86_64-pc-windows-msvc.zip at 2.9.9 is SHA-256 efdeb5d780faba02b4af2dddaaae6b360c188f97f0e43774df56e0240b7aeade, read from https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip.sha256sum. The application downloads the same rolling alias and verifies it against the same sidecar before use, so the reviewed bytes and the shipped bytes are the same check. A dated pin was examined and rejected: FFmpeg-Builds prunes its dated tags, which would break first-run setup once the pin aged out."
     },
     {
       "key": "quickjs",
