@@ -1,4 +1,4 @@
-# Building and checking Astra Downloader v2.18.1
+# Building and checking Astra Downloader v2.19.0
 
 [Back to the project](../README.md)
 

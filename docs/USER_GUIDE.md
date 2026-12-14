@@ -1,4 +1,4 @@
-# Using Astra Downloader v2.18.1
+# Using Astra Downloader v2.19.0
 
 [Back to the download page](../README.md)
 
@@ -60,11 +60,11 @@ Advanced options include IPv4 or IPv6 preference, a source address, geo-related 
 
 On Browser extension, **More options** reveals manual extension IDs, the local address and activity log. Connection and pairing actions stay visible above it.
 
-In builds after 2.18.1, any copy of Astra Deck on the same computer connects by itself the first time it needs the downloader, and so does the userscript. That covers unpacked copies, whose ID changes with the folder they're loaded from. Websites can't connect. If you'd rather approve each one, turn off **Let browser extensions connect without asking** in Settings under Connection.
+In 2.19.0 and newer, any copy of Astra Deck on the same computer connects by itself the first time it needs the downloader, and so does the userscript. That covers unpacked copies, whose ID changes with the folder they're loaded from. Websites can't connect. If you'd rather approve each one, turn off **Let browser extensions connect without asking** in Settings under Connection.
 
-Builds after 2.18.1 also let Astra Deck open a finished download's folder. File Explorer opens with the file selected, or opens the folder if the file was moved. Astra only opens files from its own queue and history.
+Version 2.19.0 and newer also let Astra Deck open a finished download's folder. File Explorer opens with the file selected, or opens the folder if the file was moved. Astra only opens files from its own queue and history.
 
-With that setting off, and on 2.18.1, pairing is done by hand. Open Browser extension and choose **Allow extension pairing** or **Pair userscript**, then press a download button on YouTube within two minutes. The status line counts down and says what paired. The window closes after the first request it answers. To unpair the userscript, regenerate the token in Settings. You can also open the userscript window from a command line with `AstraDownloader.exe --pair-userscript`, which hands the request to the copy that's already running.
+With that setting off, and on 2.18.1 and older, pairing is done by hand. Open Browser extension and choose **Allow extension pairing** or **Pair userscript**, then press a download button on YouTube within two minutes. The status line counts down and says what paired. The window closes after the first request it answers. To unpair the userscript, regenerate the token in Settings. You can also open the userscript window from a command line with `AstraDownloader.exe --pair-userscript`, which hands the request to the copy that's already running.
 
 ## Installation and portable storage
 
@@ -84,7 +84,7 @@ Use `--install` for a silent installation without the progress window. It exits 
 .\AstraDownloader.exe --install
 ```
 
-Builds after 2.18.1 update themselves. Astra checks GitHub for a new release a minute after it starts and again every six hours. When one is out and no downloads are running, it downloads the new executable, checks its SHA-256 against the release, starts it once to prove it runs and swaps it in. The app comes back the way it was running, and if anything fails the current version stays. **Check for app updates** in Settings under Maintenance does the same on demand. The checkbox above it turns automatic updates off.
+Version 2.19.0 and newer update themselves. Astra checks GitHub for a new release a minute after it starts and again every six hours. When one is out and no downloads are running, it downloads the new executable, checks its SHA-256 against the release, starts it once to prove it runs and swaps it in. The app comes back the way it was running, and if anything fails the current version stays. **Check for app updates** in Settings under Maintenance does the same on demand. The checkbox above it turns automatic updates off.
 
 Starting at sign-in is an entry in your account's Run list, so Task Manager's Startup apps page can switch it off. Version 2.18.1 and older used a scheduled task. A newer build removes that task when Windows allows it. If an administrator created the task, remove it from an administrator prompt:
 
