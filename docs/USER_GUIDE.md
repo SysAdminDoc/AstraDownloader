@@ -62,6 +62,8 @@ On Browser extension, **More options** reveals manual extension IDs, the local a
 
 In builds after 2.18.1, any copy of Astra Deck on the same computer connects by itself the first time it needs the downloader, and so does the userscript. That covers unpacked copies, whose ID changes with the folder they're loaded from. Websites can't connect. If you'd rather approve each one, turn off **Let browser extensions connect without asking** in Settings under Connection.
 
+Builds after 2.18.1 also let Astra Deck open a finished download's folder. File Explorer opens with the file selected, or opens the folder if the file was moved. Astra only opens files from its own queue and history.
+
 With that setting off, and on 2.18.1, pairing is done by hand. Open Browser extension and choose **Allow extension pairing** or **Pair userscript**, then press a download button on YouTube within two minutes. The status line counts down and says what paired. The window closes after the first request it answers. To unpair the userscript, regenerate the token in Settings. You can also open the userscript window from a command line with `AstraDownloader.exe --pair-userscript`, which hands the request to the copy that's already running.
 
 ## Installation and portable storage

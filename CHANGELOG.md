@@ -14,6 +14,7 @@ repository's git log.
 
 ### Added
 
+- Astra Deck can open the folder a download was saved to. Astra opens File Explorer with the file selected, or the folder if the file was moved. It looks the path up in its own queue and history, so a web page can't make it open anything else.
 - Astra Downloader updates itself from GitHub. It checks for a new release a minute after it starts and every six hours, then installs it over the running copy once no downloads are active. Your settings and queue aren't touched. Settings has a checkbox to turn this off under Maintenance, next to a Check for app updates button.
 - Any copy of Astra Deck on the same computer connects without a pairing step, and so does the userscript. An unpacked extension gets a new ID for each folder it's loaded from, so every browser profile or reinstall used to need the pairing window opened again. Websites still can't connect. To approve each extension by hand, turn off "Let browser extensions connect without asking" in Settings.
 

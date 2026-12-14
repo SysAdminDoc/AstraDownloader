@@ -547,6 +547,103 @@ class PickFolderRouteTests(unittest.TestCase):
         self.assertIn('outsideAllowlist', body)
 
 
+class RevealRouteTests(unittest.TestCase):
+    """POST /reveal/<id>, the Open folder button in Astra Deck.
+
+    The result is a window on the user's screen, so the path has to come from
+    this app's own record of the download and never from the request.
+    spawn_detached is patched, so no test here opens File Explorer.
+    """
+
+    def setUp(self):
+        self.token = 'r' * 32
+        self.config = FakeConfig({'ServerToken': self.token})
+        self.history = FakeHistory()
+        self.manager = ad.DownloadManager(self.config, FakeHistory())
+        self.api = ad.create_api(self.config, self.manager, self.history)
+        self.folder = tempfile.mkdtemp(prefix='astra reveal ')
+        self.addCleanup(shutil.rmtree, self.folder, True)
+        self.file = os.path.join(self.folder, 'My Clip.mp4')
+        with open(self.file, 'wb') as handle:
+            handle.write(b'x')
+        self.spawned = []
+        patcher = mock.patch.object(ad, 'spawn_detached', side_effect=self.spawned.append)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def post(self, path, headers=None, **kwargs):
+        if headers is None:
+            headers = {'X-Auth-Token': self.token}
+        return self.api.test_client().post(path, headers=headers, **kwargs)
+
+    def queue_download(self, dl_id, status, filename):
+        dl = ad.Download(dl_id, 'https://www.youtube.com/watch?v=jNQXAC9IVRw', output_dir=self.folder)
+        dl.status = status
+        dl.filename = filename
+        self.manager.downloads[dl.id] = dl
+
+    def test_a_finished_download_opens_explorer_with_its_file_selected(self):
+        self.queue_download('done1', 'complete', self.file)
+        resp = self.post('/reveal/done1')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(resp.get_json()['revealed'], 'file')
+        # One command line with the quotes around the path only; the list
+        # form makes Explorer open Documents instead (see build_reveal_command).
+        self.assertEqual(self.spawned, [f'explorer.exe /select,"{Path(self.file).resolve()}"'])
+
+    def test_history_answers_once_the_queue_has_let_the_download_go(self):
+        self.history.entries.append({'id': 'old1', 'status': 'complete', 'filename': self.file})
+        resp = self.post('/reveal/old1')
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(len(self.spawned), 1)
+        self.assertIn('My Clip.mp4', self.spawned[0])
+
+    def test_the_request_cannot_name_a_path(self):
+        resp = self.post('/reveal/nope', json={'path': self.file, 'filename': self.file})
+        self.assertEqual(resp.status_code, 404)
+        self.assertEqual(resp.get_json()['code'], 'download-not-found')
+        traversal = self.post('/reveal/..%5C..%5CWindows')
+        self.assertEqual(traversal.status_code, 404)
+        self.assertEqual(self.spawned, [])
+
+    def test_a_failed_download_has_nothing_to_show(self):
+        self.queue_download('broke1', 'failed', self.file)
+        self.history.entries.append({'id': 'broke2', 'status': 'failed', 'filename': self.file})
+        self.assertEqual(self.post('/reveal/broke1').status_code, 404)
+        self.assertEqual(self.post('/reveal/broke2').status_code, 404)
+        self.assertEqual(self.spawned, [])
+
+    def test_a_moved_file_opens_the_folder_it_was_saved_in(self):
+        self.history.entries.append({
+            'id': 'moved1', 'status': 'complete',
+            'filename': os.path.join(self.folder, 'Moved away.mp4'),
+        })
+        resp = self.post('/reveal/moved1')
+        self.assertEqual(resp.status_code, 200)
+        body = resp.get_json()
+        self.assertEqual(body['revealed'], 'folder')
+        self.assertTrue(body['fileMissing'])
+        self.assertEqual(self.spawned, [['explorer.exe', str(Path(self.folder))]])
+
+    def test_nothing_opens_when_the_folder_is_gone_too(self):
+        gone = os.path.join(self.folder, 'deleted folder', 'clip.mp4')
+        self.history.entries.append({'id': 'gone1', 'status': 'complete', 'filename': gone})
+        resp = self.post('/reveal/gone1')
+        self.assertEqual(resp.status_code, 410)
+        self.assertEqual(resp.get_json()['code'], 'file-missing')
+        self.assertEqual(self.spawned, [])
+
+    def test_reveal_needs_the_token(self):
+        self.queue_download('done2', 'complete', self.file)
+        self.assertEqual(self.post('/reveal/done2', headers={}).status_code, 401)
+        self.assertEqual(self.post('/reveal/done2', headers={'X-Auth-Token': 'x' * 32}).status_code, 401)
+        self.assertEqual(self.spawned, [])
+
+    def test_health_tells_astra_deck_the_route_exists(self):
+        resp = self.api.test_client().get('/health', headers={'X-MDL-Client': 'MediaDL'})
+        self.assertIs(resp.get_json()['canRevealDownloads'], True)
+
+
 class ApiSecurityTests(unittest.TestCase):
     def test_health_advertises_service_identity(self):
         config = FakeConfig({"ServerToken": "a" * 32})

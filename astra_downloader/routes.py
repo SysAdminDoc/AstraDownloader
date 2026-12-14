@@ -208,6 +208,7 @@ _REQUIRED_API_DEPENDENCIES = frozenset({
     '_run_companion_self_update',
     '_run_ytdlp_self_update',
     'allowed_output_roots',
+    'build_reveal_command',
     'check_ffmpeg_capabilities',
     'clamp_int',
     'clean_text',
@@ -246,6 +247,7 @@ _REQUIRED_API_DEPENDENCIES = frozenset({
     'normalize_audio_language',
     'query_history_entries',
     'read_update_recovery_status',
+    'spawn_detached',
     'validate_download_request_body',
     'write_persistent_log',
 })
@@ -349,6 +351,13 @@ def create_api(config, dl_manager, history, *, dependencies):
         window_seconds=RATE_LIMIT_HEALTH_WINDOW_SECONDS,
     )
     subscription_scan_rate_limiter = RateLimiter(
+        max_events=RATE_LIMIT_DOWNLOAD_MAX,
+        window_seconds=RATE_LIMIT_DOWNLOAD_WINDOW_SECONDS,
+    )
+    # /reveal opens a File Explorer window, so a runaway caller is a pile of
+    # windows. The download ceiling (30 a minute) is far above anyone
+    # clicking Open folder.
+    reveal_rate_limiter = RateLimiter(
         max_events=RATE_LIMIT_DOWNLOAD_MAX,
         window_seconds=RATE_LIMIT_DOWNLOAD_WINDOW_SECONDS,
     )
@@ -627,6 +636,7 @@ def create_api(config, dl_manager, history, *, dependencies):
         pickfolder_rate_limiter=pickfolder_rate_limiter,
         health_rate_limiter=health_rate_limiter,
         subscription_scan_rate_limiter=subscription_scan_rate_limiter,
+        reveal_rate_limiter=reveal_rate_limiter,
         pair_rate_limiter=pair_rate_limiter,
         companion_update_gate=companion_update_gate,
         record_companion_update_result=record_companion_update_result,
@@ -666,6 +676,10 @@ def _register_download_routes(api, context, dependencies):
     normalize_history_date = dependencies["normalize_history_date"]
     query_history_entries = dependencies["query_history_entries"]
     validate_download_request_body = dependencies["validate_download_request_body"]
+    build_reveal_command = dependencies["build_reveal_command"]
+    spawn_detached = dependencies["spawn_detached"]
+    write_persistent_log = dependencies["write_persistent_log"]
+    reveal_rate_limiter = context.reveal_rate_limiter
 
     @api.route('/download', methods=['POST'])
     def download():
@@ -988,6 +1002,74 @@ def _register_download_routes(api, context, dependencies):
                 archive_entries=archive_entries,
             )
         return cors_response(result)
+
+    def saved_file_of(download_id):
+        """The file this app recorded for a finished download, or ''.
+
+        The live queue first, then History, which outlives the queue's
+        eviction of old terminal items. A failed or skipped download has no
+        file worth showing, even when yt-dlp left a partial one behind.
+        """
+        if dl_manager.status_of(download_id) == 'complete':
+            return dl_manager.delivered_file_of(download_id)
+        for entry in history.load():
+            if not isinstance(entry, dict) or entry.get('id') != download_id:
+                continue
+            if entry.get('status', 'complete') != 'complete':
+                return ''
+            return str(entry.get('filename') or '')
+        return ''
+
+    @api.route('/reveal/<dl_id>', methods=['POST'])
+    def reveal(dl_id):
+        """Show a finished download in File Explorer with its file selected.
+
+        Astra Deck's Open folder button. Only an id comes in. The path is the
+        one this app recorded for that download, so a caller holding the
+        token still cannot point Explorer at a location of its choosing.
+        """
+        if not check_auth():
+            return cors_response({"error": "Astra Downloader rejected the request. Refresh the private token in Astra Deck."}, 401)
+        allowed, retry_after = reveal_rate_limiter.allow('reveal')
+        if not allowed:
+            return cors_response(
+                {"error": "Too many Open folder requests in a short period. Please wait a moment.", "code": "rate-limited"},
+                429,
+                extra_headers={"Retry-After": str(int(retry_after) + 1)},
+            )
+        download_id = clean_text(dl_id, '', 64)
+        file_path = saved_file_of(download_id) if download_id else ''
+        if not file_path:
+            return cors_response({
+                "error": "Astra Downloader has no saved file for that download.",
+                "code": "download-not-found",
+            }, 404)
+        command = build_reveal_command(file_path)
+        if command:
+            try:
+                spawn_detached(command)
+            except OSError as error:
+                write_persistent_log(f"Could not open File Explorer for a download: {type(error).__name__}")
+                return cors_response({"error": "File Explorer could not be opened.", "code": "reveal-failed"}, 500)
+            return cors_response({"ok": True, "revealed": "file", "path": file_path})
+        # The file was moved, renamed or deleted. Its folder is still the
+        # most useful place to land, the same fallback the window uses.
+        folder = Path(file_path).parent
+        try:
+            folder_exists = folder.is_dir()
+        except (OSError, ValueError):
+            folder_exists = False
+        if not folder_exists:
+            return cors_response({
+                "error": "That file and its folder are gone. They may have been moved or deleted.",
+                "code": "file-missing",
+            }, 410)
+        try:
+            spawn_detached(['explorer.exe', str(folder)])
+        except OSError as error:
+            write_persistent_log(f"Could not open File Explorer for a download folder: {type(error).__name__}")
+            return cors_response({"error": "File Explorer could not be opened.", "code": "reveal-failed"}, 500)
+        return cors_response({"ok": True, "revealed": "folder", "path": str(folder), "fileMissing": True})
 
 def _register_queue_routes(api, context, dependencies):
     """Register queue control and cancellation routes."""
@@ -1671,6 +1753,10 @@ def _register_system_routes(api, context, dependencies):
             # userscript keeps the token it paired with; after the token is
             # regenerated this is how it learns to pair again.
             "authorized": check_auth(),
+            # POST /reveal/<id> opens File Explorer on a finished download.
+            # Astra Deck shows Open folder only when this is true, and Copy
+            # path for a copy too old to have the route.
+            "canRevealDownloads": True,
             # v1.2.0: surface tool versions so the extension can show
             # "yt-dlp 2026.04.01" in the repair panel + warn on stale binaries.
             "ytDlpVersion": ytdlp_version,
