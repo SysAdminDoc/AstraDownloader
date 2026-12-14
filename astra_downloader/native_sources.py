@@ -78,8 +78,8 @@ NATIVE_SOURCE_UPSTREAM = (
         "resolver": "kick-vod",
         "extractor": "kick:vod",
         "issue": "https://github.com/yt-dlp/yt-dlp/issues/17284",
-        "ytdlp_version": "2026.08.19",
-        "extractor_sha256": "1367aa980bb87481005c4d934627350c6ee596baef419b7004f9dc90649a10f4",
+        "ytdlp_version": "2026.12.12",
+        "extractor_sha256": "7a781aad546447eb0f735c7cf677032c7c6631d02d2d541a1f9455c09b003c39",
     },
 )
 NATIVE_SOURCE_TIMEOUT_SECONDS = 20
