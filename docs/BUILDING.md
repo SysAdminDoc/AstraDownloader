@@ -1,4 +1,4 @@
-# Building and checking Astra Downloader v2.19.0
+# Building and checking Astra Downloader v2.19.1
 
 [Back to the project](../README.md)
 
@@ -45,7 +45,7 @@ While a virtual environment is active, `npm run check` runs the Python gates and
 
 ```powershell
 npm test
-py -3.13 -m pytest -rs       # 1631 tests collected; the gate verifies this count
+py -3.13 -m pytest -rs       # 1635 tests collected; the gate verifies this count
 npm run check
 npm run smoke:gui
 ```

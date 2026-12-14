@@ -1,4 +1,4 @@
-# Using Astra Downloader v2.19.0
+# Using Astra Downloader v2.19.1
 
 [Back to the download page](../README.md)
 
@@ -84,7 +84,7 @@ Use `--install` for a silent installation without the progress window. It exits 
 .\AstraDownloader.exe --install
 ```
 
-Version 2.19.0 and newer update themselves. Astra checks GitHub for a new release a minute after it starts and again every six hours. When one is out and no downloads are running, it downloads the new executable, checks its SHA-256 against the release, starts it once to prove it runs and swaps it in. The app comes back the way it was running, and if anything fails the current version stays. **Check for app updates** in Settings under Maintenance does the same on demand. The checkbox above it turns automatic updates off.
+Version 2.19.1 and newer update themselves. Astra checks GitHub for a new release a minute after it starts and again every six hours. When one is out and no downloads are running, it downloads the new executable, checks its SHA-256 against the release, starts it once to prove it runs and swaps it in. The app comes back the way it was running, and if anything fails the current version stays. **Check for app updates** in Settings under Maintenance does the same on demand. The checkbox above it turns automatic updates off.
 
 Starting at sign-in is an entry in your account's Run list, so Task Manager's Startup apps page can switch it off. Version 2.18.1 and older used a scheduled task. A newer build removes that task when Windows allows it. If an administrator created the task, remove it from an administrator prompt:
 

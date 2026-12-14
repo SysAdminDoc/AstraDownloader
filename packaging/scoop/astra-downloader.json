@@ -1,5 +1,5 @@
 {
-    "version": "2.19.0",
+    "version": "2.19.1",
     "description": "A Windows video and audio downloader built on yt-dlp, with format choices, a persistent queue and searchable history.",
     "homepage": "https://github.com/SysAdminDoc/AstraDownloader",
     "license": "MIT",
@@ -10,7 +10,7 @@
     ],
     "architecture": {
         "64bit": {
-            "url": "https://github.com/SysAdminDoc/AstraDownloader/releases/download/v2.19.0/AstraDownloader-onedir.zip",
+            "url": "https://github.com/SysAdminDoc/AstraDownloader/releases/download/v2.19.1/AstraDownloader-onedir.zip",
             "hash": "4a982e3db63843fec76763f044a3cd91224613e3ab973c46252c53d11dc044da",
             "extract_dir": "AstraDownloader"
         }
