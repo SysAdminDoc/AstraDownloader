@@ -187,7 +187,10 @@ class InstalledExecutableTests(unittest.TestCase):
                 boundaries[0].call_args.kwargs["control_port"],
                 ad.INSTANCE_CONTROL_PORT,
             )
-            boundaries[1].assert_called_once_with(hashlib.sha256(b"running-newer").hexdigest())
+            boundaries[1].assert_called_once_with(
+                hashlib.sha256(b"running-newer").hexdigest(),
+                active_version=ad.APP_VERSION, rollback_version="2.4.0",
+            )
 
     def test_failed_verified_copy_keeps_the_previous_managed_exe(self):
         with tempfile.TemporaryDirectory() as tmp:

@@ -3728,7 +3728,8 @@ def read_last_installed_update_sha256():
     return None
 
 
-def record_last_installed_update_sha256(digest, *, status='active', app_version=None):
+def record_last_installed_update_sha256(digest, *, status='active', app_version=None,
+                                        active_version=None, rollback_version=None):
     """Persist an update digest with an explicit activation status.
 
     The detached helper changes ``activation-pending`` to ``active`` only
@@ -3738,15 +3739,26 @@ def record_last_installed_update_sha256(digest, *, status='active', app_version=
     retry. ``app_version`` names the build that digest belongs to; the
     downgrade guard reads the pair, so a self-update passes the release's
     version rather than the running one.
+
+    A plain install passes ``active_version`` too. It replaces the whole
+    record of what runs, because the fields an earlier update helper wrote
+    describe the copy that was just replaced (installing 2.19.1 over a
+    self-updated 2.19.0 kept reporting "active 2.19.0").
     """
-    try:
-        _write_update_state(
-            _companion_update_state_path(),
-            sha256=str(digest).strip().lower(),
-            status=str(status or 'active').strip().lower(),
-            recorded_at=_utc_timestamp(),
-            app_version=str(app_version or APP_VERSION),
+    fields = {
+        'sha256': str(digest).strip().lower(),
+        'status': str(status or 'active').strip().lower(),
+        'recorded_at': _utc_timestamp(),
+        'app_version': str(app_version or APP_VERSION),
+    }
+    if active_version is not None:
+        fields.update(
+            active_version=str(active_version)[:32],
+            rollback_version=str(rollback_version or '')[:32],
+            error_code='',
         )
+    try:
+        _write_update_state(_companion_update_state_path(), **fields)
     except Exception as e:  # noqa: BLE001
         write_persistent_log(f"Could not persist companion update state: {e}")
 
@@ -5209,7 +5221,10 @@ def _install_managed_executable(*, allow_downgrade=False, progress=None):
             ),
         )
         if result.changed:
-            record_last_installed_update_sha256(_compute_sha256(target))
+            record_last_installed_update_sha256(
+                _compute_sha256(target), active_version=APP_VERSION,
+                rollback_version=result.previous_version,
+            )
             write_persistent_log(f'Installed executable updated: {target}')
         return result
     except InstallationError as error:

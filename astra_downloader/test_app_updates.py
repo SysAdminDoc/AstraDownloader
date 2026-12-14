@@ -124,6 +124,31 @@ class InstalledVersionEvidenceTests(unittest.TestCase):
         self.write_state(status='active', app_version='9.9.9', active_version='9.9.8')
         self.assertEqual(ad.read_update_recovery_status()['companion']['activeVersion'], '9.9.8')
 
+    def test_a_plain_install_replaces_what_an_earlier_update_left_behind(self):
+        # 2026-12-14: installing 2.19.1 over a self-updated 2.19.0 kept the
+        # helper's "active 2.19.0, rollback 2.18.1" and an old error code.
+        current = self.root / 'Downloads' / 'AstraDownloader.exe'
+        current.parent.mkdir()
+        current.write_bytes(b'MZ newer release')
+        self.write_state(sha256=self.digest, app_version='2.19.0', status='active', active_version='2.19.0',
+                         rollback_version='2.18.1', error_code='installed-version-changed')
+        with mock.patch.object(ad, 'APP_VERSION', '2.19.1'), \
+                mock.patch.object(ad, 'is_frozen_app', return_value=True), \
+                mock.patch.object(ad, 'is_portable_mode', return_value=False), \
+                mock.patch.object(ad, 'is_onedir_build', return_value=False), \
+                mock.patch.object(ad, 'current_executable_path', return_value=current), \
+                mock.patch.object(ad, 'install_target_exe', return_value=self.exe), \
+                mock.patch.object(ad, '_read_exe_version_resource', return_value='2.19.0'), \
+                mock.patch.object(ad, 'probe_companion_update_binary', return_value=True), \
+                mock.patch.object(ad, 'stop_existing_installation', return_value=True):
+            result = ad._install_managed_executable()
+        self.assertTrue(result.changed)
+        self.assertEqual(self.exe.read_bytes(), b'MZ newer release')
+        companion = ad.read_update_recovery_status()['companion']
+        self.assertEqual((companion['status'], companion['activeVersion'], companion['rollbackVersion']),
+                         ('active', '2.19.1', '2.19.0'))
+        self.assertNotIn('errorCode', companion)
+
     def test_a_timed_out_probe_no_longer_lets_an_old_download_replace_the_install(self):
         # The 2026-11-23 sequence: stale v2.16.0 in Downloads, v2.18.1 installed,
         # its --version probe times out under load.
