@@ -13,6 +13,11 @@ from unittest import mock
 import astra_downloader as ad
 
 
+# Limits that only catch a hung helper. Run alone the slowest helper test takes
+# about 12 s; in the release gate two workers scan processes through WMI at
+# once at idle priority on two capped cores, and 25-30 s limits ran out.
+POWERSHELL_TIMEOUT = 120
+
 ONEFILE_PARENT_ENV = {
     "_PYI_ARCHIVE_FILE": r"C:\Users\me\AppData\Local\AstraDownloader\AstraDownloader.exe",
     "_PYI_APPLICATION_HOME_DIR": r"C:\Users\me\AppData\Local\Temp\_MEI123456",
@@ -164,7 +169,7 @@ function Write-RecoveryState($Status, $ActiveVersion, $RollbackVersion, $ErrorCo
                         "-BackupPath", str(root / "rollback.exe"), "-StatePath", str(state),
                         "-RestartArgs", "--start-server", "-ExpectedSHA256", new_hash,
                         "-ExpectedVersion", "99.0.0", "-PreviousVersion", "98.0.0",
-                    ], capture_output=True, text=True, timeout=30, check=False,
+                    ], capture_output=True, text=True, timeout=POWERSHELL_TIMEOUT, check=False,
                         creationflags=subprocess.CREATE_NO_WINDOW)
                 finally:
                     if has_sidecar:
@@ -221,7 +226,7 @@ Wait-CompanionExit -GraceSeconds 0.1
                     ad.system32_command("powershell"), "-NoProfile", "-ExecutionPolicy", "Bypass",
                     "-File", str(helper), "-ProcessId", str(processes[0].pid),
                     "-TargetPath", str(target),
-                ], capture_output=True, text=True, timeout=25, check=False,
+                ], capture_output=True, text=True, timeout=POWERSHELL_TIMEOUT, check=False,
                     creationflags=subprocess.CREATE_NO_WINDOW)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 for process in processes[:2]:
@@ -254,7 +259,7 @@ finally { try { $lock.Unlock(0, 1) } finally { $lock.Dispose() } }
                 lock.seek(0)
                 msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
                 try:
-                    blocked = subprocess.run(args, capture_output=True, text=True, timeout=10,
+                    blocked = subprocess.run(args, capture_output=True, text=True, timeout=POWERSHELL_TIMEOUT,
                                              check=False, creationflags=subprocess.CREATE_NO_WINDOW)
                     self.assertNotEqual(blocked.returncode, 0)
                     self.assertIn("installation is still running", blocked.stderr)
@@ -262,7 +267,7 @@ finally { try { $lock.Unlock(0, 1) } finally { $lock.Dispose() } }
                 finally:
                     lock.seek(0)
                     msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
-            released = subprocess.run(args, capture_output=True, text=True, timeout=10,
+            released = subprocess.run(args, capture_output=True, text=True, timeout=POWERSHELL_TIMEOUT,
                                       check=False, creationflags=subprocess.CREATE_NO_WINDOW)
             self.assertEqual(released.returncode, 0, released.stderr)
             self.assertTrue(target.with_name(target.name + ".lock-acquired").exists())
@@ -342,7 +347,7 @@ try {
                 result = subprocess.run([
                     ad.system32_command("powershell"), "-NoProfile", "-ExecutionPolicy", "Bypass",
                     "-File", str(helper), "-TargetPath", str(target),
-                ], capture_output=True, text=True, timeout=30, check=False,
+                ], capture_output=True, text=True, timeout=POWERSHELL_TIMEOUT, check=False,
                     creationflags=subprocess.CREATE_NO_WINDOW)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
