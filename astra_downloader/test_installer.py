@@ -73,9 +73,13 @@ class InstallerTests(unittest.TestCase):
 
     def test_failed_shutdown_leaves_executable_intact(self):
         self.stop.side_effect = RuntimeError('Process still running')
-        with self.assertRaisesRegex(installer.InstallationError, 'Process still running'):
+        with self.assertRaisesRegex(installer.InstallationError, 'Process still running') as caught:
             self.install()
         self.assertEqual(self.target.read_bytes(), b'old executable')
+        # The shutdown command went out before the failure, so the old app
+        # may already be closed. Leaving it closed stopped the downloader
+        # until the next sign-in.
+        self.assertTrue(caught.exception.restart_previous)
 
     def test_failed_activation_requests_restart_of_preserved_old_copy(self):
         def copy(source, target):

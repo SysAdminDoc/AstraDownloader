@@ -24,6 +24,8 @@ repository's git log.
 
 ### Fixed
 
+- Installing over a running copy could stop with "Access was denied". Setup checks on the old copy while it closes, and Windows refuses that check for a program that's partway through exiting. Setup now gives it a second to finish.
+- When setup failed while closing the old copy, it said the previous app was kept but left it closed, so downloads stopped until the next sign-in. It starts the kept copy again now.
 - Astra couldn't find its own updates, and neither could the Update button in Astra Deck. The check read the version number out of a source file on GitHub and stopped at 256 KB, a size that file passed in 2.9.0, so every check since then gave up. The version now comes from the release's tag. Builds up to 2.18.1 still can't update on their own, so this one has to be installed by hand once.
 - Exit in the tray menu didn't close Astra while its window was hidden. The icon went away and the server stopped, but the program kept running. The same thing slowed updates down: installing over a running copy, or taking an update from the tray, waited 15 to 45 seconds for Astra to close and then ended it by force. It closes right away now.
 - Every time Astra closed, the log said it had rejected a command without a valid token. Nothing had sent one. The line is gone.

@@ -107,7 +107,7 @@ def install_verified_copy(source, target, version, *, probe_version, compare_ver
         stage = target.with_name(f'.AstraDownloader.install.{uuid.uuid4().hex}.exe')
         backup = target.with_name('.AstraDownloader.last-known-good.exe')
         existed = target.is_file()
-        stopped = activated = backup_ready = False
+        stopped = stop_failed = activated = backup_ready = False
         try:
             progress('Verifying the new app...')
             copy_verified(source, stage)
@@ -117,7 +117,14 @@ def install_verified_copy(source, target, version, *, probe_version, compare_ver
                 copy_verified(target, backup)
                 backup_ready = True
             progress('Closing the running downloader...')
-            stopped = stop_running()
+            # A stop that fails part way may already have closed the app
+            # (the shutdown command goes out first), so a failure here
+            # still restarts the copy it kept.
+            try:
+                stopped = stop_running()
+            except Exception:
+                stop_failed = True
+                raise
             progress('Installing the update...' if existed else 'Installing Astra Downloader...')
             deadline = time.monotonic() + 5
             while True:
@@ -152,7 +159,7 @@ def install_verified_copy(source, target, version, *, probe_version, compare_ver
                 'Setup could not finish. The previous app was kept. '
                 if restored else 'Setup could not finish. '
             )
-            raise InstallationError(message + str(error), restart_previous=stopped and restored) from error
+            raise InstallationError(message + str(error), restart_previous=(stopped or stop_failed) and restored) from error
         finally:
             try:
                 stage.unlink(missing_ok=True)
