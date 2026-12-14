@@ -414,6 +414,16 @@ class WindowsBoundaryTests(unittest.TestCase):
         self.assertIsNone(backend.identity(10))
         backend.kernel.CloseHandle.assert_called_once_with(42)
 
+    def test_process_still_in_rundown_is_given_time_to_exit(self):
+        # A closing app answers the path query with access denied
+        # (STATUS_PROCESS_IS_TERMINATING) while its handle is not yet
+        # signalled. A zero wait saw "running" and aborted the install.
+        backend = self.backend()
+        backend._identity_from_handle = mock.Mock(side_effect=OSError(5, "Access is denied."))
+        backend.kernel.WaitForSingleObject.side_effect = lambda _handle, wait_ms: 0 if wait_ms > 0 else 258
+        self.assertIsNone(backend.identity(10))
+        backend.kernel.CloseHandle.assert_called_once_with(42)
+
     def test_token_query_failure_closes_token_and_process_handles(self):
         backend = self.backend()
         backend.kernel.WaitForSingleObject.return_value = 258

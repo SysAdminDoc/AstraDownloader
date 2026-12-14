@@ -70,6 +70,7 @@ class _WindowsProcesses:
 
     _QUERY = 0x1000
     _SYNCHRONIZE = 0x100000
+    _EXIT_GRACE_MS = 1000
 
     def __init__(self):
         self.kernel = ctypes.WinDLL("kernel32", use_last_error=True)
@@ -176,7 +177,11 @@ class _WindowsProcesses:
             try:
                 return self._identity_from_handle(handle, pid)
             except OSError:
-                if self.kernel.WaitForSingleObject(handle, 0) == 0:
+                # A process in rundown answers the path query with
+                # STATUS_PROCESS_IS_TERMINATING (reported as access denied)
+                # before its handle is signalled. Shutdown polls exactly
+                # then, so give it a moment to finish exiting.
+                if self.kernel.WaitForSingleObject(handle, self._EXIT_GRACE_MS) == 0:
                     return None
                 raise
         finally:
