@@ -137,6 +137,15 @@ class InstanceCommandTests(unittest.TestCase):
         self.assertEqual(ad.startup_command_from_argv(["--start-server"]), "start")
         self.assertEqual(ad.startup_command_from_argv(["--uninstall"]), "")
 
+    def test_background_launch_never_asks_a_running_copy_to_show_its_window(self):
+        # The sign-in Run entry passes -Background and the installer's
+        # relaunch --background. Delegated as '' they became 'show'.
+        for args in (["-Background"], ["--background"], ["--portable", "-Background"]):
+            self.assertEqual(ad.startup_command_from_argv(args), "start", args)
+        link = "ytdl://https%3A%2F%2Fexample.test%2Fvideo"
+        self.assertTrue(ad.startup_command_from_argv(["-Background", link]).startswith("download "))
+        self.assertEqual(ad.startup_command_from_argv(["--pair-userscript", "--background"]), "pair-userscript")
+
     def test_protocol_links_carry_their_url(self):
         # The handler is registered as `<exe> "%1"`, and every one of those
         # links used to map to the literal command 'start' — the app opened

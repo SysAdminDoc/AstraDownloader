@@ -1055,6 +1055,29 @@ class FatalErrorReportingTests(unittest.TestCase):
         self.assertIn(str(crash_log), text,
                       "the dialog must name the file the user should send")
 
+    def test_native_fault_leaves_python_stacks_in_the_crash_log(self):
+        # A windowed build that faults inside python313.dll or Qt otherwise
+        # leaves only a WER module name and offset. Crash a real child on
+        # purpose; faulthandler's own trigger turns the crash dialog off first.
+        script = (
+            "import sys, faulthandler\n"
+            "sys.path.insert(0, sys.argv[2])\n"
+            "import astra_downloader as ad\n"
+            "assert ad.enable_native_crash_trace(sys.argv[1])\n"
+            "faulthandler._sigsegv()\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            crash_log = Path(tmp) / "crash.log"
+            result = subprocess.run(
+                [sys.executable, "-c", script, str(crash_log), str(Path(ad.__file__).parent)],
+                capture_output=True, text=True, timeout=120, check=False,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            text = crash_log.read_text(encoding="utf-8", errors="replace") if crash_log.exists() else ""
+        self.assertNotEqual(result.returncode, 0, result.stderr[-2000:])
+        self.assertIn("fatal", text.lower(), result.stderr[-2000:])
+        self.assertIn('File "<string>", line 5', text)
+
     def test_unhandled_exception_hook_logs_and_notifies(self):
         notices = []
         original = sys.excepthook

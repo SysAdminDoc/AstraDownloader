@@ -16,6 +16,8 @@ repository's git log.
 
 - Updating itself works now. In 2.19.0 the app closed to install a new release and then stayed closed, because the copy it started to check the installed version tried to run from the closing app's temporary folder, which was already gone, and hung. The update gave up after 30 seconds and didn't restart anything. Every copy Astra starts of itself now unpacks its own files.
 - If an update fails its checks before anything is replaced, Astra starts your current version again instead of leaving it closed.
+- Starting Astra in the background while it's already running no longer pops its window open. The sign-in entry and the installer both start it that way.
+- If Astra crashes inside Python or Qt, crash.log now gets the Python stack of every thread. Until now Windows kept only the name of the file that failed, which wasn't enough to find the cause.
 
 ## [2.19.0] - 2026-12-14
 

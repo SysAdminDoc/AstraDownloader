@@ -11,6 +11,7 @@ multiprocessing.freeze_support()
 
 import sys, os, json, time, re, uuid, subprocess, threading, socket, shutil, traceback, hmac, hashlib, struct, math, stat
 import queue
+import faulthandler
 import http.client
 import urllib.error
 import urllib.request
@@ -1250,6 +1251,32 @@ def log_crash(context="Unhandled exception"):
     except Exception:
         # reason: crash logging must not replace the original unhandled exception
         pass
+
+
+_native_crash_log = None
+
+
+def enable_native_crash_trace(path=None):
+    """Write every thread's Python stack to the crash log on a native fault.
+
+    An access violation inside Python or Qt ends a windowed build with no
+    traceback anywhere; Windows Error Reporting keeps only a module name and
+    an offset. CPython's handler skips handled C++ and CLR exceptions, so
+    ordinary Qt and shell activity doesn't land here.
+    """
+    global _native_crash_log
+    if _native_crash_log is not None:
+        return True
+    target = Path(path or CRASH_LOG_PATH)
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        handle = open(target, 'a', encoding='utf-8')
+    except OSError as error:
+        write_persistent_log(f'Native crash tracing is off: {error}')
+        return False
+    faulthandler.enable(file=handle, all_threads=True)
+    _native_crash_log = handle
+    return True
 
 
 def report_fatal_error(context="Fatal startup error"):
@@ -5322,6 +5349,11 @@ def startup_command_from_argv(argv=None):
         # jump-list click on a running app starts a second process that the
         # single-instance guard then throws away, doing nothing at all.
         return f'jump {jump_task}'
+    # The sign-in Run entry and the installer's relaunch pass a background
+    # flag. Delegated as '' they became 'show', so a background launch while
+    # Astra was already running opened its window.
+    if any(str(arg).strip().lower() in ('-background', '--background') for arg in args):
+        return 'start'
     return ''
 
 
@@ -8902,6 +8934,7 @@ def main():
     startup_command = startup_command_from_argv()
     start_minimized = '-Background' in sys.argv or '--background' in sys.argv or startup_command == 'start'
     seed_log_ring()
+    enable_native_crash_trace()
     cleanup_update_scratch_files()
     _reconcile_stale_companion_activation()
     log_update_recovery_status()
