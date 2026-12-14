@@ -53,8 +53,9 @@ requests>=2.34.2,<3
 waitress>=3.0.2,<4
 # certifi is a trust store, not a library: left transitive, the CA bundle
 # version is whatever the resolver felt like. Declare the floor explicitly
-# and keep it aligned with constraints-release.txt.
-certifi>=2026.7.22,<2027
+# and keep it aligned with constraints-release.txt. 2026.10.18 dropped the
+# emSign roots whose intermediate keys leaked (CVE-2026-144304).
+certifi>=2026.11.20,<2027
 # urllib3 2.7.0 carries the reviewed fixes for the 2026 proxied-redirect
 # header-forwarding and decompression-bomb advisories, and 2.8.0 those for
 # CVE-2026-97687/97688/97689 (an ignored HTTPS-proxy TLS configuration, a

@@ -36,6 +36,14 @@ repository's git log.
 - With many YouTube tabs open, the extension's status checks shared one request limit and used it up. Every tab then showed the downloader as stopped. Each extension has its own limit now.
 - Uninstalling removes the sign-in start entry.
 
+### Security
+
+- Astra's built-in list of trusted certificates no longer includes the emSign roots, whose intermediate keys leaked (CVE-2026-144304). It now ships certifi 2026.11.20.
+
+### Build
+
+- The release build uses setuptools 84.2.1, which fixes a path escape during legacy wheel installs (GHSA-xmj3-9gf7-h52w).
+
 ## [2.18.1] - 2026-10-09
 
 ### Changed
