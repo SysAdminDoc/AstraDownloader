@@ -13,6 +13,10 @@ ID scheme: `AD-nn`, continue sequentially from the highest below.
 ### P0
 
 ### P1
+- [ ] P1 | AD-170 | Release 2.19.0 so Open folder, self-update and the install fixes reach everyone
+  Why: main has carried release-worthy work since 2.18.1: self-update from GitHub, open pairing, the Run-key startup, the dead update check, tray Exit, the fail-closed downgrade guard, `/reveal` (Astra Deck 4.112.0's Open folder) and the two install fixes from 2026-12-14. 2.18.1 can't update itself, so every user needs one manual install of the next release anyway.
+  Recommend: cut it after 7pm EST with the full gate (suites can't run in the daytime unless Matt asks for the release). Astra Deck 4.112.0 already falls back to Copy path on older downloaders, so nothing breaks while it waits. The 2.18.1 installer still has the exit race and can leave the app stopped on a failed install, and that only goes away for users with a release. Fallback if Matt says no: his PC runs a main build with all of it, and other users keep Copy path.
+  Where: the `release` skill; gates and the live upgrade harness in `docs/BUILDING.md`.
 
 ### P2
 
