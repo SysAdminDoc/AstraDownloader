@@ -2704,7 +2704,9 @@ def write_ts(locale, translations):
     tree = ET.ElementTree(root)
     ET.indent(tree, space="  ")
     target = OUTPUT_DIR / f"astra_downloader_{locale}.ts"
-    tree.write(target, encoding="utf-8", xml_declaration=True)
+    # Bytes, not tree.write(path): that opens the file in text mode, so on
+    # Windows every line came out CRLF against the repository's eol=lf.
+    target.write_bytes(ET.tostring(root, encoding="utf-8", xml_declaration=True))
     return target
 
 
