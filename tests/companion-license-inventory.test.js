@@ -19,6 +19,18 @@ const {
 } = require('../scripts/companion-license-inventory');
 const { checkCompanionInventory } = require('../scripts/check-companion-inventory');
 
+// Every temp tree these tests make is removed when the file finishes. They
+// used to stay in the temp folder, a handful per run.
+const tempRoots = [];
+const makeTempRoot = (prefix) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+    tempRoots.push(root);
+    return root;
+};
+test.after(() => {
+    for (const root of tempRoots) fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+});
+
 function sha256(filePath) {
     return crypto.createHash('sha256').update(fs.readFileSync(filePath)).digest('hex');
 }
@@ -159,7 +171,7 @@ function writeCompanionInventoryFixture(root, buildDir) {
 // build directory. Here the inventory is the whole subject, so a bare temp
 // tree is all it needs.
 function writeEmptyBuildTree() {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-companion-license-'));
+    const root = makeTempRoot('astra-companion-license-');
     const buildDir = path.join(root, 'build');
     fs.mkdirSync(buildDir, { recursive: true });
     return { root, buildDir };
@@ -233,7 +245,7 @@ test('companion SBOM inventory fails when the staged executable is missing', () 
 });
 
 test('companion SBOM inventory links exact embedded versions to the staged artifact and names unresolved obligations', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-companion-license-'));
+    const root = makeTempRoot('astra-companion-license-');
     const buildDir = path.join(root, 'build');
     fs.mkdirSync(buildDir, { recursive: true });
     const { artifactSha256, inventory } = writeCompanionInventoryFixture(root, buildDir);
@@ -279,7 +291,7 @@ test('a runtime helper whose digest was never resolved is refused', () => {
 });
 
 test('companion license inspection fails closed on disallowed decisions and clears only after exact approvals', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-companion-license-'));
+    const root = makeTempRoot('astra-companion-license-');
     const buildDir = path.join(root, 'build');
     fs.mkdirSync(buildDir, { recursive: true });
     const { artifactSha256, inventory } = writeCompanionInventoryFixture(root, buildDir);
@@ -308,7 +320,7 @@ test('companion license inspection fails closed on disallowed decisions and clea
 });
 
 test('the companion gate rejects a planted unresolved component', () => {
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-companion-license-'));
+    const root = makeTempRoot('astra-companion-license-');
     const buildDir = path.join(root, 'build');
     fs.mkdirSync(buildDir, { recursive: true });
     const { artifactSha256, inventory } = writeCompanionInventoryFixture(root, buildDir);
@@ -337,7 +349,7 @@ test('the companion gate rejects a planted unresolved component', () => {
 
 test('companion staging metadata is accepted only for the exact EXE bytes', () => {
     const { readValidatedMetadata } = require('../scripts/stage-companion-release');
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-companion-stage-'));
+    const root = makeTempRoot('astra-companion-stage-');
     const metadataPath = path.join(root, 'companion-build-metadata.json');
     const exe = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(2048, 4)]);
     const metadata = {
@@ -377,7 +389,7 @@ test('companion staging metadata is accepted only for the exact EXE bytes', () =
 
 test('companion staging validates the SHA-256 sidecar pair', () => {
     const { readValidatedSidecar } = require('../scripts/stage-companion-release');
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-companion-sidecar-'));
+    const root = makeTempRoot('astra-companion-sidecar-');
     const exe = Buffer.concat([Buffer.from('MZ'), Buffer.alloc(2048, 7)]);
     const digest = crypto.createHash('sha256').update(exe).digest('hex');
     const sidecar = path.join(root, 'AstraDownloader.exe.sha256');
@@ -394,7 +406,7 @@ test('companion staging validates the SHA-256 sidecar pair', () => {
 
 test('one-folder staging validates the ZIP contents and sidecar pair', () => {
     const { readValidatedOnedirArchive, readValidatedSidecar } = require('../scripts/stage-companion-release');
-    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-companion-onedir-'));
+    const root = makeTempRoot('astra-companion-onedir-');
     const archivePath = path.join(root, 'AstraDownloader-onedir.zip');
     const archive = storedZip([
         ['AstraDownloader/AstraDownloader.exe', Buffer.concat([Buffer.from('MZ'), Buffer.alloc(2048, 8)])],

@@ -14,6 +14,18 @@ const {
 } = require('../scripts/resolve-runtime-helpers');
 const { inspectCompanionInventory, PROPERTY } = require('../scripts/companion-license-inventory');
 
+// Every temp tree these tests make is removed when the file finishes. They
+// used to stay in the temp folder, a handful per run.
+const tempRoots = [];
+const makeTempRoot = (prefix) => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), prefix));
+    tempRoots.push(root);
+    return root;
+};
+test.after(() => {
+    for (const root of tempRoots) fs.rmSync(root, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+});
+
 const DIGEST = 'a'.repeat(64);
 
 test('checksum sidecars are read in every shape the three publishers ship', () => {
@@ -84,7 +96,7 @@ test('asset names come from the distribution URL path', () => {
 });
 
 test('resolution writes the version and digest back into the policy', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-helper-resolve-'));
+    const dir = makeTempRoot('astra-helper-resolve-');
     const policyPath = path.join(dir, 'license-policy.json');
     fs.writeFileSync(policyPath, JSON.stringify({
         schemaVersion: 1,
@@ -194,7 +206,7 @@ test('a rolling alias passes only once staging has resolved it to a digest', () 
 });
 
 test('a helper nobody has reviewed is not approved by running staging', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-helper-review-'));
+    const dir = makeTempRoot('astra-helper-review-');
     const policyPath = path.join(dir, 'license-policy.json');
     fs.writeFileSync(policyPath, JSON.stringify({
         schemaVersion: 1,
@@ -251,7 +263,7 @@ test('a resolved digest does not excuse a moving corresponding-source link', () 
 });
 
 test('a pinned helper resolves the pinned release, not the rolling alias', async () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'astra-pinned-helper-'));
+    const dir = makeTempRoot('astra-pinned-helper-');
     const policyPath = path.join(dir, 'license-policy.json');
     fs.writeFileSync(policyPath, JSON.stringify({
         runtimeHelpers: [
