@@ -1348,11 +1348,11 @@ def install_unhandled_exception_hooks(notify=None):
     return hook
 
 
-# Windows refuses to replace a file while anything holds it open, and Defender
-# opens a freshly written executable to scan it. Those holds clear within a
-# second or two, so a replace that meets one is tried again before it counts
-# as a failed update (the yt-dlp rollback copy hit this on 2026-11-26 and
-# 2026-12-12, and the next day's attempt went through untouched).
+# Windows refuses to replace a file while anything holds it open, and an
+# antivirus scanner opens a freshly written executable to scan it. Those holds
+# clear within a second or two, so a replace that meets one is tried again
+# before it counts as a failed update (the yt-dlp rollback copy hit this on
+# 2026-11-26 and 2026-12-12, and the next day's attempt went through untouched).
 _FILE_IN_USE_WINERRORS = (5, 32)  # ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION
 _FILE_IN_USE_RETRY_DELAYS = (0.1, 0.25, 0.5, 1.0, 2.0)
 

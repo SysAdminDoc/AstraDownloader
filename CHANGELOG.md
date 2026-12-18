@@ -16,9 +16,9 @@ repository's git log.
 
 - The automatic yt-dlp update could fail with "Access is denied" and then
   wait an hour before trying again, leaving an outdated yt-dlp in place. It
-  happened two ways. Windows Defender briefly holds a freshly written .exe
-  while it scans it, and a download that started while the update was being
-  fetched held yt-dlp.exe open. The update now tries the file again for a few
+  happened two ways. An antivirus scan can briefly hold a freshly written
+  .exe, and a download that started while the update was being fetched held
+  yt-dlp.exe open. The update now tries the file again for a few
   seconds. When a download got there first, it waits for the queue to go
   idle instead of counting that as a failure. Update yt-dlp in Settings and
   the Astra Deck popup say to try again once downloads finish.

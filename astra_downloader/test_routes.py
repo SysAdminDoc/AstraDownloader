@@ -4563,8 +4563,8 @@ class UpdateYtdlpEndpointTests(unittest.TestCase):
 
 @unittest.skipUnless(os.name == 'nt', 'Windows file-sharing semantics')
 class FileHeldOpenReplaceTests(unittest.TestCase):
-    """Defender opens a freshly written .exe to scan it, and Windows refuses to
-    replace a file anything holds open. The yt-dlp rollback copy failed that
+    """An antivirus scanner opens a freshly written .exe to scan it, and Windows
+    refuses to replace a file anything holds open. The yt-dlp rollback copy failed that
     way on 2026-11-26 and 2026-12-12 and went through untouched a day later."""
 
     def setUp(self):
