@@ -10,6 +10,17 @@ Releases before 2.0.0 were made from the
 program lived as a companion service. That history is preserved in this
 repository's git log.
 
+## [Unreleased]
+
+### Fixed
+
+- A video YouTube reported as DRM-protected could never be retried, even after
+  Astra Downloader updated yt-dlp. YouTube sometimes reports an ordinary video
+  this way to an older yt-dlp, and the next yt-dlp saves it fine. Retry now
+  opens once yt-dlp has been updated since the failure, and the message says
+  so. Films, shows and music a service sells are still encrypted and still
+  can't be saved.
+
 ## [2.19.1] - 2026-12-14
 
 ### Fixed

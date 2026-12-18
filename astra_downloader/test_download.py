@@ -1707,6 +1707,51 @@ class DownloadManagerTests(unittest.TestCase):
         self.assertFalse(ok)
         self.assertIn('recovery action', err)
 
+    def test_a_drm_report_opens_retry_once_ytdlp_has_been_replaced(self):
+        # 2026-12-18: yt-dlp 2026.12.13 called an ordinary YouTube clip
+        # DRM-protected, and 2026.12.17, installed eight seconds later, saved
+        # it. The failure was terminal, so Retry stayed refused after the very
+        # update that fixed it.
+        manager = ad.DownloadManager(FakeConfig(), FakeHistory())
+        manager.pause_intake()
+        with tempfile.TemporaryDirectory() as tmp:
+            binary = Path(tmp) / 'yt-dlp.exe'
+            binary.write_bytes(b'yt-dlp')
+            os.utime(binary, (1_000, 1_000))
+            drm = ad.Download('drm', 'https://www.youtube.com/watch?v=oCIo4MCO-_U', clock=lambda: 2_000)
+            drm.status = 'failed'
+            drm.error_code = 'drm-protected'
+            drm.mark_terminal()
+            manager.downloads[drm.id] = drm
+            with mock.patch.object(ad, 'YTDLP_PATH', binary):
+                manager._precondition_cache.clear()
+                self.assertFalse(manager.is_retryable(drm))
+                ok, err = manager.retry(drm.id)
+                self.assertFalse(ok)
+                self.assertIn('updates yt-dlp', err)
+
+                # The managed update replaces the binary after the failure.
+                os.utime(binary, (3_000, 3_000))
+                manager._precondition_cache.clear()
+                self.assertTrue(manager.is_retryable(drm))
+                ok, err = manager.retry(drm.id)
+                self.assertTrue(ok, err)
+                self.assertEqual(drm.status, 'pending')
+
+    def test_a_drm_report_with_no_failure_time_can_retry_at_once(self):
+        # A record restored without its failure time can't say whether yt-dlp
+        # changed since. One more attempt costs seconds; a locked card costs
+        # the download.
+        manager = ad.DownloadManager(FakeConfig(), FakeHistory())
+        manager.pause_intake()
+        drm = ad.Download('drm-old', 'https://www.youtube.com/watch?v=oCIo4MCO-_U')
+        drm.status = 'failed'
+        drm.error_code = 'drm-protected'
+        drm.mark_terminal()
+        drm.finished_time = None
+        manager.downloads[drm.id] = drm
+        self.assertTrue(manager.is_retryable(drm))
+
     def test_total_running_and_pending_capacity_remains_bounded(self):
         manager = ad.DownloadManager(FakeConfig(), FakeHistory())
         manager.pause_intake()
@@ -2212,7 +2257,7 @@ class DownloadFailureClassifierTests(unittest.TestCase):
                 self.assertTrue(meta['next_action'])
                 self.assertNotIn(
                     code, download.DOWNLOAD_RETRYABLE_ERROR_CODES,
-                    'a retry for this can never succeed',
+                    'never retryable outright; a DRM report waits for a yt-dlp update',
                 )
 
     def test_only_a_note_that_explains_a_failure_reaches_one(self):

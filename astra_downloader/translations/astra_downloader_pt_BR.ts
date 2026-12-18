@@ -4427,16 +4427,16 @@
       <translation>That address is on a private, loopback, or link-local network. Astra Downloader only downloads from public sites.</translation>
     </message>
     <message>
-      <source>This video is encrypted with DRM, so no downloader can produce a file from it.</source>
-      <translation>This video is encrypted with DRM, so no downloader can produce a file from it.</translation>
+      <source>The site reported this video as encrypted with DRM.</source>
+      <translation>The site reported this video as encrypted with DRM.</translation>
     </message>
     <message>
-      <source>This is not a fault to retry or a sign-in to fix. The Sites page marks which services serve DRM-protected media.</source>
-      <translation>This is not a fault to retry or a sign-in to fix. The Sites page marks which services serve DRM-protected media.</translation>
+      <source>Films, shows and music a service sells stay encrypted, and no downloader can save them. YouTube sometimes reports an ordinary video this way to an older yt-dlp, so Retry opens once Astra Downloader updates yt-dlp. The Sites page marks which services serve DRM-protected media.</source>
+      <translation>Films, shows and music a service sells stay encrypted, and no downloader can save them. YouTube sometimes reports an ordinary video this way to an older yt-dlp, so Retry opens once Astra Downloader updates yt-dlp. The Sites page marks which services serve DRM-protected media.</translation>
     </message>
     <message>
-      <source>nothing-to-retry</source>
-      <translation>nothing-to-retry</translation>
+      <source>retry-after-ytdlp-update</source>
+      <translation>retry-after-ytdlp-update</translation>
     </message>
     <message>
       <source>The source no longer has this video. It may have been removed, made private, or the live event may have ended.</source>

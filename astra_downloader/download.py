@@ -784,15 +784,15 @@ def _stored_schema_version(value):
 
 DOWNLOAD_FAILURE_RECOVERY = {
     'drm-protected': {
-        'error': (
-            'This video is encrypted with DRM, so no downloader can produce a '
-            'file from it.'
-        ),
+        'error': 'The site reported this video as encrypted with DRM.',
         'advice': (
-            'This is not a fault to retry or a sign-in to fix. The Sites page '
-            'marks which services serve DRM-protected media.'
+            'Films, shows and music a service sells stay encrypted, and no '
+            'downloader can save them. YouTube sometimes reports an ordinary '
+            'video this way to an older yt-dlp, so Retry opens once Astra '
+            'Downloader updates yt-dlp. The Sites page marks which services '
+            'serve DRM-protected media.'
         ),
-        'next_action': 'nothing-to-retry',
+        'next_action': 'retry-after-ytdlp-update',
     },
     'media-unavailable': {
         'error': (
@@ -8592,6 +8592,7 @@ class DownloadManagerCore:
         'sign-in-required': 'sign-in',
         'blocked-by-site': 'impersonate',
         'geo-restricted': 'geo',
+        'drm-protected': 'ytdlp-updated',
     }
 
     # The GUI asks this for every failed card on every refresh, and the
@@ -8617,6 +8618,9 @@ class DownloadManagerCore:
             getattr(dl, 'profile_name', None)
             if requirement in {'impersonate', 'geo'} else '',
             bool(dl.requires_auth),
+            # The yt-dlp answer depends on when this download failed.
+            getattr(dl, 'finished_time', None)
+            if requirement == 'ytdlp-updated' else None,
         )
         now = time.time()
         with self._precondition_cache_lock:
@@ -8725,6 +8729,27 @@ class DownloadManagerCore:
             return False, (
                 'No stored sign-in covers this site yet. Add one on the '
                 'Sign-ins page, then retry.'
+            )
+        if requirement == 'ytdlp-updated':
+            # yt-dlp has reported ordinary YouTube videos as DRM-protected
+            # after YouTube changed what it serves, and the next yt-dlp read
+            # them fine (2026-12-18: 2026.12.13 said DRM, 2026.12.17 saved the
+            # same video eight seconds later). Retry opens once the managed
+            # binary has been replaced since this failure. A failure with no
+            # recorded time gets its retry at once; a stream that really is
+            # encrypted just fails again in a couple of seconds.
+            failed_at = getattr(dl, 'finished_time', None)
+            if not failed_at:
+                return True, None
+            try:
+                replaced_at = Path(self._dependencies['YTDLP_PATH']()).stat().st_mtime
+            except (KeyError, OSError, TypeError, ValueError):
+                replaced_at = None
+            if replaced_at is not None and replaced_at > failed_at:
+                return True, None
+            return False, (
+                'Retry opens once Astra Downloader updates yt-dlp. A paid '
+                'service\'s encrypted media stays out of reach either way.'
             )
         return False, 'This failure needs its recovery action before it can be retried.'
 

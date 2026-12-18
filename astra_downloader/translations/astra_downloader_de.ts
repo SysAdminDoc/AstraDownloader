@@ -4427,16 +4427,16 @@
       <translation>Diese Adresse liegt in einem privaten, Loopback- oder Link-Local-Netzwerk. Astra Downloader lädt nur von öffentlichen Websites herunter.</translation>
     </message>
     <message>
-      <source>This video is encrypted with DRM, so no downloader can produce a file from it.</source>
-      <translation>Dieses Video ist mit DRM verschlüsselt, daher kann kein Downloader daraus eine Datei erzeugen.</translation>
+      <source>The site reported this video as encrypted with DRM.</source>
+      <translation>Die Website meldet dieses Video als mit DRM verschlüsselt.</translation>
     </message>
     <message>
-      <source>This is not a fault to retry or a sign-in to fix. The Sites page marks which services serve DRM-protected media.</source>
-      <translation>Das ist kein Fehler zum Wiederholen und keine Anmeldung, die das behebt. Die Seite „Websites“ kennzeichnet, welche Dienste DRM-geschützte Medien ausliefern.</translation>
+      <source>Films, shows and music a service sells stay encrypted, and no downloader can save them. YouTube sometimes reports an ordinary video this way to an older yt-dlp, so Retry opens once Astra Downloader updates yt-dlp. The Sites page marks which services serve DRM-protected media.</source>
+      <translation>Filme, Serien und Musik, die ein Dienst verkauft, bleiben verschlüsselt, und kein Downloader kann sie speichern. YouTube meldet ein normales Video gegenüber einer älteren yt-dlp-Version manchmal so, daher wird „Wiederholen“ verfügbar, sobald Astra Downloader yt-dlp aktualisiert hat. Die Seite „Websites“ kennzeichnet, welche Dienste DRM-geschützte Medien ausliefern.</translation>
     </message>
     <message>
-      <source>nothing-to-retry</source>
-      <translation>nothing-to-retry</translation>
+      <source>retry-after-ytdlp-update</source>
+      <translation>retry-after-ytdlp-update</translation>
     </message>
     <message>
       <source>The source no longer has this video. It may have been removed, made private, or the live event may have ended.</source>
