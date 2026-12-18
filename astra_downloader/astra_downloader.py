@@ -1348,6 +1348,26 @@ def install_unhandled_exception_hooks(notify=None):
     return hook
 
 
+# Windows refuses to replace a file while anything holds it open, and Defender
+# opens a freshly written executable to scan it. Those holds clear within a
+# second or two, so a replace that meets one is tried again before it counts
+# as a failed update (the yt-dlp rollback copy hit this on 2026-11-26 and
+# 2026-12-12, and the next day's attempt went through untouched).
+_FILE_IN_USE_WINERRORS = (5, 32)  # ERROR_ACCESS_DENIED, ERROR_SHARING_VIOLATION
+_FILE_IN_USE_RETRY_DELAYS = (0.1, 0.25, 0.5, 1.0, 2.0)
+
+
+def _retry_while_file_in_use(action):
+    """Run ``action``, trying again while Windows reports the file held open."""
+    for delay in (*_FILE_IN_USE_RETRY_DELAYS, None):
+        try:
+            return action()
+        except OSError as exc:
+            if delay is None or getattr(exc, 'winerror', None) not in _FILE_IN_USE_WINERRORS:
+                raise
+            time.sleep(delay)
+
+
 def _durable_replace(source, destination):
     """Replace a file and flush the rename when it carries update state."""
     source = Path(source)
@@ -1358,8 +1378,12 @@ def _durable_replace(source, destination):
         move_file_ex.argtypes = [ctypes.c_wchar_p, ctypes.c_wchar_p, ctypes.c_uint32]
         move_file_ex.restype = ctypes.c_bool
         flags = 0x00000001 | 0x00000008  # MOVEFILE_REPLACE_EXISTING | WRITE_THROUGH
-        if not move_file_ex(str(source), str(destination), flags):
-            raise ctypes.WinError(ctypes.get_last_error())
+
+        def move():
+            if not move_file_ex(str(source), str(destination), flags):
+                raise ctypes.WinError(ctypes.get_last_error())
+
+        _retry_while_file_in_use(move)
         return
     os.replace(source, destination)
     try:
@@ -1394,7 +1418,7 @@ def atomic_copy_verified(source, destination):
         copied_digest = _compute_sha256(tmp)
         if copied_digest != source_digest:
             raise RuntimeError(f'Backup verification failed for {source.name}.')
-        os.replace(tmp, destination)
+        _retry_while_file_in_use(lambda: os.replace(tmp, destination))
         return source_digest
     finally:
         try:
@@ -3249,13 +3273,36 @@ def mark_ytdlp_update_check(config):
     mark_ytdlp_update_attempt(config, succeeded=True)
 
 
-def _run_ytdlp_self_update(config, source_tag):
+_YTDLP_HELD_BACK_MESSAGE = (
+    'A download started while yt-dlp was updating, so the current copy stays '
+    'in place. Try again when downloads finish.'
+)
+
+
+def _downloads_may_be_running_ytdlp(active_count_fn):
+    """True while a download may hold yt-dlp.exe open; unknown counts as busy."""
+    if active_count_fn is None:
+        return False
+    try:
+        return int(active_count_fn() or 0) > 0
+    except Exception:  # noqa: BLE001
+        # reason: an unreadable queue is treated as busy, the same way maybe_auto_update_ytdlp defers
+        return True
+
+
+def _run_ytdlp_self_update(config, source_tag, active_count_fn=None):
     """Update a staged yt-dlp copy, then activate it with verified rollback.
 
     Running ``-U`` against the live executable made a valid-but-broken update
     irreversible.  The updater now mutates a sibling staging copy, verifies
     ``--version``, retains one byte-verified last-known-good copy, atomically
     activates, and restores the backup if the post-activation probe fails.
+
+    Callers check ``active_count_fn`` before starting, but fetching the update
+    takes seconds and a download can start meanwhile. Windows will not replace
+    an executable that is running, so the count is read again just before the
+    swap. A download that got there first holds the update back without the
+    failure backoff, so the next idle moment can apply it.
     """
     if not _YTDLP_UPDATE_LOCK.acquire(blocking=False):
         return {
@@ -3281,6 +3328,7 @@ def _run_ytdlp_self_update(config, source_tag):
         'source': source_tag,
     }
     update_succeeded = False
+    held_back = False
     try:
         if not version_before:
             return {
@@ -3380,6 +3428,21 @@ def _run_ytdlp_self_update(config, source_tag):
                 'version_after': version_before, 'rollback_version': rollback_version,
             }
 
+        if _downloads_may_be_running_ytdlp(active_count_fn):
+            # 2026-12-18: a download started during the fetch, the swap hit
+            # "Access is denied", and the hour-long backoff that followed
+            # kept the old yt-dlp through the next idle moment.
+            held_back = True
+            write_persistent_log(
+                f'yt-dlp {source_tag} update to {staged_version} held back: a download '
+                f'started while it was fetched. Active copy {version_before} retained.'
+            )
+            return {
+                **result_fields, 'ok': False,
+                'error': _YTDLP_HELD_BACK_MESSAGE,
+                'error_code': 'deferred-busy',
+            }
+
         rollback_digest = atomic_copy_verified(YTDLP_PATH, backup_path)
         rollback_version = _probe_ytdlp_binary(backup_path)
         if rollback_version != version_before:
@@ -3437,6 +3500,9 @@ def _run_ytdlp_self_update(config, source_tag):
         }
     except Exception as exc:  # noqa: BLE001
         write_persistent_log(f'yt-dlp {source_tag} recoverable update failed: {exc}')
+        # A download that started after the last check above still holds
+        # yt-dlp.exe; that is the same hold-back, not a broken update.
+        held_back = isinstance(exc, PermissionError) and _downloads_may_be_running_ytdlp(active_count_fn)
         restored = False
         rollback_version = _probe_ytdlp_binary(backup_path) if backup_path.exists() else ''
         active_version = _probe_ytdlp_binary(YTDLP_PATH) if YTDLP_PATH.exists() else ''
@@ -3448,6 +3514,9 @@ def _run_ytdlp_self_update(config, source_tag):
             except Exception as restore_exc:  # noqa: BLE001
                 write_persistent_log(f'yt-dlp emergency rollback failed: {restore_exc}')
         error_code = 'safe-activation-failed' if active_version == version_before or restored else 'rollback-verification-failed'
+        held_back = held_back and active_version == version_before
+        if held_back:
+            error_code = 'deferred-busy'
         try:
             _write_update_state(
                 _ytdlp_update_state_path(),
@@ -3460,14 +3529,14 @@ def _run_ytdlp_self_update(config, source_tag):
         return {
             **base, 'ok': False, 'version_after': active_version,
             'rollback_version': rollback_version, 'rolled_back': restored,
-            'error': (
+            'error': _YTDLP_HELD_BACK_MESSAGE if held_back else (
                 'Could not safely install the yt-dlp update. '
                 + ('The last-known-good copy was restored.' if restored else 'The active copy was retained.')
             ),
             'error_code': error_code,
         }
     finally:
-        if not update_succeeded:
+        if not update_succeeded and not held_back:
             mark_ytdlp_update_attempt(config, succeeded=False)
         try:
             stage_path.unlink(missing_ok=True)
@@ -3491,12 +3560,12 @@ def maybe_auto_update_ytdlp(config, active_count_fn=None):
     consults the live queue without coupling this function to the manager
     instance.
 
-    The check is racy by design — we accept that a download started during
-    the millisecond between ``active_count_fn()`` returning 0 and ``-U``
-    spawning the replacement process can still race. Mitigation in practice
-    is that ``-U`` runs ahead of any user download (server-start hook), and
-    a download starting in that micro-window is so unlikely we don't pay the
-    cost of a hard cross-process lock.
+    The update takes seconds to fetch, not a millisecond, and the queue-idle
+    trigger fires between downloads, so a new one starting meanwhile is
+    ordinary (2026-12-18). ``active_count_fn`` is therefore handed on to
+    ``_run_ytdlp_self_update``, which reads it again just before the swap and
+    holds the update back, without the failure backoff, when a download got
+    there first.
 
     v4.47.0 NF18: the subprocess runner was extracted into
     ``_run_ytdlp_self_update`` so the on-demand ``/update-ytdlp`` endpoint
@@ -3532,7 +3601,9 @@ def maybe_auto_update_ytdlp(config, active_count_fn=None):
             return
 
     threading.Thread(
-        target=lambda: _run_ytdlp_self_update(config, source_tag='auto'),
+        target=lambda: _run_ytdlp_self_update(
+            config, source_tag='auto', active_count_fn=active_count_fn,
+        ),
         daemon=True,
     ).start()
 

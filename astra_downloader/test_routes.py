@@ -4138,11 +4138,28 @@ class UpdateYtdlpEndpointTests(unittest.TestCase):
             _lock = threading.Lock()
 
             def active_count(_self):
-                return in_flight
+                return in_flight() if callable(in_flight) else in_flight
 
         manager = _FakeManager()
         api = ad.create_api(config, manager, FakeHistory())
         return api.test_client()
+
+    @staticmethod
+    def _counts(*values):
+        """An active_count that answers each value in turn, then the last."""
+        answers = list(values)
+        return lambda: answers.pop(0) if len(answers) > 1 else answers[0]
+
+    def _update_fetches(self, old_payload, new_payload):
+        def probe(path, timeout=15):
+            payload = Path(path).read_bytes() if Path(path).exists() else b''
+            return '2026.04.01' if payload == old_payload else ('2026.05.10' if payload == new_payload else '')
+
+        def run_update(args, **_kwargs):
+            Path(args[0]).write_bytes(new_payload)
+            return subprocess.CompletedProcess(args=args, returncode=0, stdout='updated', stderr='')
+
+        return probe, run_update
 
     def test_unauthenticated_request_is_rejected(self):
         client = self._client()
@@ -4235,6 +4252,77 @@ class UpdateYtdlpEndpointTests(unittest.TestCase):
         self.assertTrue(config.get('LastYtDlpUpdateAttempt'))
         self.assertTrue(config.get('LastYtDlpUpdateFailure'))
         self.assertFalse(ad.should_check_ytdlp_update(config))
+
+    def test_a_download_that_starts_mid_update_holds_the_swap_back_without_backoff(self):
+        # 2026-12-18: the queue was idle when the update began, a download
+        # started while it was fetched, and swapping yt-dlp.exe under it hit
+        # "Access is denied". The hour-long failure backoff then kept the old
+        # yt-dlp through the next idle moment.
+        self._client()
+        config = {"AutoUpdateYtDlp": True, "LastYtDlpUpdateCheck": ""}
+        probe, run_update = self._update_fetches(b'old-ytdlp', b'new-ytdlp')
+        with mock.patch.object(ad, '_probe_ytdlp_binary', side_effect=probe), \
+             mock.patch.object(ad.subprocess, 'run', side_effect=run_update):
+            result = ad._run_ytdlp_self_update(
+                config, source_tag='unit-test', active_count_fn=lambda: 1,
+            )
+
+        self.assertFalse(result['ok'])
+        self.assertEqual(result['error_code'], 'deferred-busy')
+        self.assertIn('Try again when downloads finish', result['error'])
+        self.assertEqual(ad.YTDLP_PATH.read_bytes(), b'old-ytdlp')
+        self.assertFalse((ad.INSTALL_DIR / ad.YTDLP_ROLLBACK_FILENAME).exists(),
+                         'a held-back update must not overwrite the rollback copy')
+        self.assertFalse(config.get('LastYtDlpUpdateFailure'))
+        self.assertTrue(ad.should_check_ytdlp_update(config),
+                        'the next idle moment must be free to apply the update')
+
+    def test_a_swap_refused_because_a_download_started_is_held_back_too(self):
+        # The download can also start after that last check, between the
+        # rollback copy and the swap. The refusal is the same hold-back.
+        self._client()
+        config = {"AutoUpdateYtDlp": True, "LastYtDlpUpdateCheck": ""}
+        probe, run_update = self._update_fetches(b'old-ytdlp', b'new-ytdlp')
+        denied = OSError(None, 'Access is denied.', None, 5)
+        with mock.patch.object(ad, '_probe_ytdlp_binary', side_effect=probe), \
+             mock.patch.object(ad.subprocess, 'run', side_effect=run_update), \
+             mock.patch.object(ad, '_durable_replace', side_effect=denied):
+            result = ad._run_ytdlp_self_update(
+                config, source_tag='unit-test', active_count_fn=self._counts(0, 1),
+            )
+
+        self.assertIsInstance(denied, PermissionError)
+        self.assertEqual(result['error_code'], 'deferred-busy')
+        self.assertEqual(ad.YTDLP_PATH.read_bytes(), b'old-ytdlp')
+        self.assertFalse(config.get('LastYtDlpUpdateFailure'))
+
+    def test_a_refused_swap_with_the_queue_idle_still_backs_off(self):
+        # Nothing to wait for, so this one is a real failure.
+        self._client()
+        config = {"AutoUpdateYtDlp": True, "LastYtDlpUpdateCheck": ""}
+        probe, run_update = self._update_fetches(b'old-ytdlp', b'new-ytdlp')
+        with mock.patch.object(ad, '_probe_ytdlp_binary', side_effect=probe), \
+             mock.patch.object(ad.subprocess, 'run', side_effect=run_update), \
+             mock.patch.object(ad, '_durable_replace',
+                               side_effect=OSError(None, 'Access is denied.', None, 5)):
+            result = ad._run_ytdlp_self_update(
+                config, source_tag='unit-test', active_count_fn=lambda: 0,
+            )
+
+        self.assertEqual(result['error_code'], 'safe-activation-failed')
+        self.assertTrue(config.get('LastYtDlpUpdateFailure'))
+
+    def test_the_endpoint_answers_409_when_a_download_holds_the_update_back(self):
+        client = self._client(in_flight=self._counts(0, 1))
+        probe, run_update = self._update_fetches(b'old-ytdlp', b'new-ytdlp')
+        with mock.patch.object(ad, '_probe_ytdlp_binary', side_effect=probe), \
+             mock.patch.object(ad.subprocess, 'run', side_effect=run_update):
+            resp = client.post("/update-ytdlp", headers={"X-Auth-Token": self.TOKEN})
+
+        self.assertEqual(resp.status_code, 409)
+        body = resp.get_json()
+        self.assertEqual(body.get("error_code"), 'deferred-busy')
+        self.assertEqual(ad.YTDLP_PATH.read_bytes(), b'old-ytdlp')
 
     def test_subprocess_timeout_returns_500_with_timeout_error(self):
         client = self._client()
@@ -4471,6 +4559,66 @@ class UpdateYtdlpEndpointTests(unittest.TestCase):
         self.assertEqual(mgr2._max_concurrent(), 10, "clamped to the max")
         mgr3 = ad.DownloadManager(FakeConfig(), FakeHistory())
         self.assertEqual(mgr3._max_concurrent(), 3, "defaults to historical MAX_CONCURRENT")
+
+
+@unittest.skipUnless(os.name == 'nt', 'Windows file-sharing semantics')
+class FileHeldOpenReplaceTests(unittest.TestCase):
+    """Defender opens a freshly written .exe to scan it, and Windows refuses to
+    replace a file anything holds open. The yt-dlp rollback copy failed that
+    way on 2026-11-26 and 2026-12-12 and went through untouched a day later."""
+
+    def setUp(self):
+        temp_dir = tempfile.TemporaryDirectory()
+        self.addCleanup(temp_dir.cleanup)
+        self.root = Path(temp_dir.name)
+        self.source = self.root / 'new.exe'
+        self.destination = self.root / '.yt-dlp.last-known-good.exe'
+        self.source.write_bytes(b'new-build' * 1024)
+        self.destination.write_bytes(b'old-build' * 1024)
+
+    def _hold_destination_for(self, seconds):
+        # Python opens files without FILE_SHARE_DELETE, the same refusal a
+        # scanner's handle causes.
+        handle = open(self.destination, 'rb')
+        self.addCleanup(handle.close)
+        timer = threading.Timer(seconds, handle.close)
+        timer.start()
+        self.addCleanup(timer.cancel)
+
+    def test_the_rollback_copy_lands_once_the_hold_clears(self):
+        self._hold_destination_for(0.3)
+        ad.atomic_copy_verified(self.source, self.destination)
+        self.assertEqual(self.destination.read_bytes(), self.source.read_bytes())
+        self.assertEqual(
+            sorted(p.name for p in self.root.iterdir()),
+            ['.yt-dlp.last-known-good.exe', 'new.exe'],
+            'the scratch copy must not be left behind',
+        )
+
+    def test_the_activation_swap_lands_once_the_hold_clears(self):
+        self._hold_destination_for(0.3)
+        expected = self.source.read_bytes()
+        ad._durable_replace(self.source, self.destination)
+        self.assertEqual(self.destination.read_bytes(), expected)
+        self.assertFalse(self.source.exists())
+
+    def test_a_hold_that_outlasts_the_retries_still_fails(self):
+        self._hold_destination_for(30)
+        with mock.patch.object(ad, '_FILE_IN_USE_RETRY_DELAYS', (0.01, 0.01)):
+            with self.assertRaises(PermissionError):
+                ad._durable_replace(self.source, self.destination)
+        self.assertEqual(self.destination.read_bytes(), b'old-build' * 1024)
+
+    def test_other_errors_are_not_retried(self):
+        calls = []
+
+        def missing():
+            calls.append(1)
+            raise FileNotFoundError(2, 'missing')
+
+        with self.assertRaises(FileNotFoundError):
+            ad._retry_while_file_in_use(missing)
+        self.assertEqual(len(calls), 1)
 
 
 class CompanionUpdateEndpointTests(unittest.TestCase):

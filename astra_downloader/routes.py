@@ -2117,10 +2117,19 @@ def _register_system_routes(api, context, dependencies):
                 },
                 409,
             )
-        result = _run_ytdlp_self_update(config, source_tag='manual')
-        # 200 with ok:true on success; 500 with ok:false otherwise so the
-        # popup can branch on HTTP status as well as the body field.
-        status = 200 if result.get('ok') else 500
+        result = _run_ytdlp_self_update(
+            config, source_tag='manual', active_count_fn=dl_manager.active_count,
+        )
+        # 200 with ok:true on success; 409 when a download started during the
+        # update and held the swap back (the same answer as the check above);
+        # 500 otherwise, so the popup can branch on HTTP status as well as the
+        # body field.
+        if result.get('ok'):
+            status = 200
+        elif result.get('error_code') == 'deferred-busy':
+            status = 409
+        else:
+            status = 500
         return cors_response(result, status)
 
     @api.route('/update', methods=['POST'])

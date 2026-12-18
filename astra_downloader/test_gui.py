@@ -774,6 +774,42 @@ class CompanionGuiPolicyTests(unittest.TestCase):
         self.assertIn("Restored 2026.07.01", window.logs[-1])
         self.assertEqual(window.statuses[-1][1], "danger")
 
+    def test_manual_ytdlp_update_held_back_by_a_new_download_is_a_warning(self):
+        # A download that starts mid-update holds the swap back. Nothing
+        # failed, so Settings asks for a retry rather than reporting failure.
+        class Button:
+            def setEnabled(self, value):
+                self.enabled = value
+
+            def setText(self, value):
+                self.text = value
+
+        class Harness:
+            pass
+
+        window = Harness()
+        window.btn_check_updates = Button()
+        window.logs = []
+        window.statuses = []
+        window._append_log = window.logs.append
+        window._show_settings_status = lambda message, tone="neutral": window.statuses.append((message, tone))
+        window._refresh_tools_status = lambda: None
+        window._set_control_label = (
+            lambda widget, text, _window=window:
+                ad.MainWindow._set_control_label(_window, widget, text)
+        )
+
+        ad.MainWindow._finish_ytdlp_update(window, {
+            "ok": False,
+            "error": "A download started while yt-dlp was updating.",
+            "error_code": "deferred-busy",
+        })
+
+        self.assertTrue(window.btn_check_updates.enabled)
+        self.assertIn("held back", window.logs[-1])
+        self.assertIn("active downloads", window.statuses[-1][0])
+        self.assertEqual(window.statuses[-1][1], "warning")
+
     def test_token_clipboard_clear_preserves_newer_user_content(self):
         class Clipboard:
             def __init__(self, text):

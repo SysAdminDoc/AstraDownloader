@@ -7389,7 +7389,10 @@ class MainWindowCore(
 
         def run():
             try:
-                result = self._dependencies['_run_ytdlp_self_update'](self.config, source_tag='gui')
+                result = self._dependencies['_run_ytdlp_self_update'](
+                    self.config, source_tag='gui',
+                    active_count_fn=self.dl_manager.active_count,
+                )
             except Exception as e:
                 result = {
                     'ok': False,
@@ -7416,6 +7419,14 @@ class MainWindowCore(
             self._show_settings_status(
                 tr_format("yt-dlp {version} is ready.", version=version),
                 "success",
+            )
+            return
+        if result.get('error_code') == 'deferred-busy':
+            # A download started mid-update; nothing failed and nothing changed.
+            self._append_log(f"yt-dlp update held back: {result.get('error')}")
+            self._show_settings_status(
+                "Wait for active downloads to finish before updating yt-dlp.",
+                "warning",
             )
             return
         recovery = (
