@@ -10,24 +10,12 @@ Releases before 2.0.0 were made from the
 program lived as a companion service. That history is preserved in this
 repository's git log.
 
-## [Unreleased]
+## [2.19.2] - 2026-12-18
 
 ### Fixed
 
-- The automatic yt-dlp update could fail with "Access is denied" and then
-  wait an hour before trying again, leaving an outdated yt-dlp in place. It
-  happened two ways. An antivirus scan can briefly hold a freshly written
-  .exe, and a download that started while the update was being fetched held
-  yt-dlp.exe open. The update now tries the file again for a few
-  seconds. When a download got there first, it waits for the queue to go
-  idle instead of counting that as a failure. Update yt-dlp in Settings and
-  the Astra Deck popup say to try again once downloads finish.
-- A video YouTube reported as DRM-protected could never be retried, even after
-  Astra Downloader updated yt-dlp. YouTube sometimes reports an ordinary video
-  this way to an older yt-dlp, and the next yt-dlp saves it fine. Retry now
-  opens once yt-dlp has been updated since the failure, and the message says
-  so. Films, shows and music a service sells are still encrypted and still
-  can't be saved.
+- The automatic yt-dlp update could fail with "Access is denied" and then wait an hour before trying again, which left an outdated yt-dlp in place. Two things caused it. An antivirus scan can hold a freshly written .exe for a moment, and a download that started while the update was being fetched kept yt-dlp.exe open. The update now tries the file again for a few seconds, and when a download gets there first it waits for the queue to go idle instead of counting a failure. If you start an update by hand and a download beats it, Settings and the Astra Deck popup ask you to try again once downloads finish.
+- A video YouTube reported as DRM-protected could never be retried, even after Astra Downloader updated yt-dlp. YouTube sometimes reports an ordinary video that way to an older yt-dlp, and the next yt-dlp saves it fine. Retry now opens once yt-dlp has been updated since the failure, and the error message says so. Films and music that a service sells are still encrypted, and those still can't be saved.
 
 ## [2.19.1] - 2026-12-14
 

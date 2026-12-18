@@ -1,8 +1,8 @@
 ![Astra Downloader for Windows with the Download queue and format controls](assets/marketing/social-card-dark.png)
 
-# Astra Downloader v2.19.1
+# Astra Downloader v2.19.2
 
-[![version](https://img.shields.io/badge/version-2.19.1-ff6552)](https://github.com/SysAdminDoc/AstraDownloader/releases/tag/v2.19.1) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![platform](https://img.shields.io/badge/platform-Windows_10%2B_x64-0078d4)](https://github.com/SysAdminDoc/AstraDownloader/releases/latest)
+[![version](https://img.shields.io/badge/version-2.19.2-ff6552)](https://github.com/SysAdminDoc/AstraDownloader/releases/tag/v2.19.2) [![license](https://img.shields.io/badge/license-MIT-blue)](LICENSE) [![platform](https://img.shields.io/badge/platform-Windows_10%2B_x64-0078d4)](https://github.com/SysAdminDoc/AstraDownloader/releases/latest)
 
 <p align="center">
   <a href="https://ko-fi.com/X8K126YVER">
@@ -26,12 +26,12 @@ Use it on its own. The optional [Astra Deck extension](https://github.com/SysAdm
 
 ## Download
 
-Choose a Windows x64 package from the [v2.19.1 release](https://github.com/SysAdminDoc/AstraDownloader/releases/tag/v2.19.1).
+Choose a Windows x64 package from the [v2.19.2 release](https://github.com/SysAdminDoc/AstraDownloader/releases/tag/v2.19.2).
 
 | Package | Use it when |
 | --- | --- |
-| [AstraDownloader.exe](https://github.com/SysAdminDoc/AstraDownloader/releases/download/v2.19.1/AstraDownloader.exe) | You want a per-user installation with desktop and Start Menu entries. No separate installer. |
-| [AstraDownloader-onedir.zip](https://github.com/SysAdminDoc/AstraDownloader/releases/download/v2.19.1/AstraDownloader-onedir.zip) | You want a portable folder. Extract it somewhere writable, then run the executable inside. |
+| [AstraDownloader.exe](https://github.com/SysAdminDoc/AstraDownloader/releases/download/v2.19.2/AstraDownloader.exe) | You want a per-user installation with desktop and Start Menu entries. No separate installer. |
+| [AstraDownloader-onedir.zip](https://github.com/SysAdminDoc/AstraDownloader/releases/download/v2.19.2/AstraDownloader-onedir.zip) | You want a portable folder. Extract it somewhere writable, then run the executable inside. |
 
 Run the downloaded EXE to install or update Astra. A small progress window verifies the new copy, replaces the existing per-user app and opens the updated version. Settings, queue, history, sign-ins and downloaded files stay in place. Running downloads are interrupted during an upgrade, and unfinished queue entries return paused. See the [installation guide](docs/USER_GUIDE.md#installation-and-portable-storage) for silent and portable use.
 

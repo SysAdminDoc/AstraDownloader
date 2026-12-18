@@ -1,4 +1,4 @@
-# Using Astra Downloader v2.19.1
+# Using Astra Downloader v2.19.2
 
 [Back to the download page](../README.md)
 
