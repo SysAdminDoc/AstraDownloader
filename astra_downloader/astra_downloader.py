@@ -11,6 +11,7 @@ multiprocessing.freeze_support()
 
 import sys, os, json, time, re, uuid, subprocess, threading, socket, shutil, traceback, hmac, hashlib, struct, math, stat
 import queue
+import atexit
 import faulthandler
 import http.client
 import urllib.error
@@ -1254,29 +1255,90 @@ def log_crash(context="Unhandled exception"):
 
 
 _native_crash_log = None
+_native_trace_path = None
+NATIVE_TRACE_PREFIX = 'native-trace-'
+
+
+def _carry_over_native_traces(crash_log):
+    """Move what a run that died left in its native trace into the crash log.
+
+    A copy that is still running holds its trace open, and Windows won't
+    rename an open file, so a second launch leaves the live copy's alone.
+    """
+    for trace in sorted(crash_log.parent.glob(f'{NATIVE_TRACE_PREFIX}*.log')):
+        claimed = trace.with_name(f'.{trace.name}.{uuid.uuid4().hex}.claim')
+        try:
+            os.replace(trace, claimed)
+        except OSError:
+            # reason: a running copy still holds this trace open
+            continue
+        try:
+            text = claimed.read_text(encoding='utf-8', errors='replace').strip()
+            if text:
+                stamp = datetime.fromtimestamp(claimed.stat().st_mtime).strftime('%Y-%m-%d %H:%M:%S')
+                with open(crash_log, 'a', encoding='utf-8') as out:
+                    out.write(
+                        f'Native fault in a run that ended without exiting normally '
+                        f'(trace last written {stamp}):\n{text}\n\n'
+                    )
+        except OSError as error:
+            write_persistent_log(f'Could not move a native crash trace into the crash log: {error}')
+            try:
+                os.replace(claimed, trace)
+            except OSError:
+                # reason: the claimed copy stays beside the log; losing the trace is the one outcome to avoid
+                pass
+            continue
+        claimed.unlink(missing_ok=True)
 
 
 def enable_native_crash_trace(path=None):
-    """Write every thread's Python stack to the crash log on a native fault.
+    """Keep every thread's Python stack for a native fault.
 
     An access violation inside Python or Qt ends a windowed build with no
     traceback anywhere; Windows Error Reporting keeps only a module name and
-    an offset. CPython's handler skips handled C++ and CLR exceptions, so
-    ordinary Qt and shell activity doesn't land here.
+    an offset. CPython's handler also writes up exceptions their own code goes
+    on to handle: on 2026-12-15 COM's 0x8001010D put "Windows fatal exception"
+    in crash.log while the app kept running. So the stacks go to a trace file
+    of this process's own, a run that exits normally deletes it, and the next
+    start moves a dead run's trace into the crash log.
     """
-    global _native_crash_log
+    global _native_crash_log, _native_trace_path
     if _native_crash_log is not None:
         return True
     target = Path(path or CRASH_LOG_PATH)
+    trace = target.with_name(f'{NATIVE_TRACE_PREFIX}{os.getpid()}.log')
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
-        handle = open(target, 'a', encoding='utf-8')
+        _carry_over_native_traces(target)
+        handle = open(trace, 'w', encoding='utf-8')
     except OSError as error:
         write_persistent_log(f'Native crash tracing is off: {error}')
         return False
     faulthandler.enable(file=handle, all_threads=True)
     _native_crash_log = handle
+    _native_trace_path = trace
+    atexit.register(discard_native_trace)
     return True
+
+
+def discard_native_trace():
+    """End native tracing for a run that is exiting on purpose.
+
+    Anything the trace caught was handled, or the process wouldn't be here.
+    """
+    global _native_crash_log, _native_trace_path
+    handle, trace = _native_crash_log, _native_trace_path
+    if handle is None:
+        return
+    _native_crash_log = _native_trace_path = None
+    try:
+        faulthandler.disable()
+        handle.close()
+        trace.unlink(missing_ok=True)
+    except OSError:
+        # reason: a trace left behind is carried into the crash log at the next start, the safe direction
+        pass
 
 
 def report_fatal_error(context="Fatal startup error"):
@@ -4378,6 +4440,8 @@ def schedule_companion_process_exit(delay=0.6):
     def _exit_later():
         time.sleep(delay)
         write_persistent_log('Exiting for Astra Downloader self-update.')
+        # os._exit skips atexit, and this exit is on purpose.
+        discard_native_trace()
         os._exit(0)
 
     threading.Thread(target=_exit_later, daemon=True, name='AstraDownloaderSelfUpdateExit').start()

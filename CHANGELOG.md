@@ -10,6 +10,12 @@ Releases before 2.0.0 were made from the
 program lived as a companion service. That history is preserved in this
 repository's git log.
 
+## [Unreleased]
+
+### Fixed
+
+- `crash.log` no longer reports "Windows fatal exception" for errors Windows handled itself while the app kept running, such as code 0x8001010d. A real crash still leaves its stack trace there, and it gets written in the next time Astra Downloader starts.
+
 ## [2.19.2] - 2026-12-18
 
 ### Fixed

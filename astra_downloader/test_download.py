@@ -1058,28 +1058,114 @@ class FatalErrorReportingTests(unittest.TestCase):
         self.assertIn(str(crash_log), text,
                       "the dialog must name the file the user should send")
 
+    # A child that enables the native trace the way main() does. Its own
+    # LOCALAPPDATA keeps any log line out of the real install.
+    _TRACE_CHILD = (
+        "import sys, faulthandler\n"
+        "sys.path.insert(0, sys.argv[2])\n"
+        "import astra_downloader as ad\n"
+        "assert ad.enable_native_crash_trace(sys.argv[1])\n"
+    )
+    # COM raises 0x8001010D (RPC_E_CANTCALLOUT_ININPUTSYNCCALL) and handles it
+    # itself; ctypes turns the same SEH exception into an OSError here.
+    _HANDLED_COM_EXCEPTION = (
+        "import ctypes\n"
+        "try:\n"
+        "    ctypes.windll.kernel32.RaiseException(0x8001010D, 0, 0, None)\n"
+        "except OSError:\n"
+        "    pass\n"
+    )
+
+    def _trace_child(self, tmp, body, **kwargs):
+        crash_log = Path(tmp) / "crash.log"
+        env = dict(os.environ, LOCALAPPDATA=str(Path(tmp) / "localappdata"))
+        return subprocess.run(
+            [sys.executable, "-c", self._TRACE_CHILD + body, str(crash_log), str(Path(ad.__file__).parent)],
+            capture_output=True, text=True, timeout=120, check=False, env=env,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0), **kwargs,
+        )
+
+    @staticmethod
+    def _traces(tmp):
+        return sorted(p.name for p in Path(tmp).glob(f"{ad.NATIVE_TRACE_PREFIX}*.log"))
+
     def test_native_fault_leaves_python_stacks_in_the_crash_log(self):
         # A windowed build that faults inside python313.dll or Qt otherwise
         # leaves only a WER module name and offset. Crash a real child on
         # purpose; faulthandler's own trigger turns the crash dialog off first.
-        script = (
-            "import sys, faulthandler\n"
-            "sys.path.insert(0, sys.argv[2])\n"
-            "import astra_downloader as ad\n"
-            "assert ad.enable_native_crash_trace(sys.argv[1])\n"
-            "faulthandler._sigsegv()\n"
+        # The stacks reach crash.log when the next run starts.
+        with tempfile.TemporaryDirectory() as tmp:
+            crashed = self._trace_child(tmp, "faulthandler._sigsegv()\n")
+            self.assertNotEqual(crashed.returncode, 0, crashed.stderr[-2000:])
+            self.assertEqual(len(self._traces(tmp)), 1, "the dead run's trace must be kept")
+            restarted = self._trace_child(tmp, "")
+            self.assertEqual(restarted.returncode, 0, restarted.stderr[-2000:])
+            crash_log = Path(tmp) / "crash.log"
+            text = crash_log.read_text(encoding="utf-8", errors="replace") if crash_log.exists() else ""
+            self.assertEqual(self._traces(tmp), [], "the next start moves the trace and leaves none of its own")
+        self.assertIn("ended without exiting normally", text)
+        self.assertIn("fatal", text.lower(), crashed.stderr[-2000:])
+        self.assertIn('File "<string>", line 5', text)
+
+    @unittest.skipUnless(os.name == "nt", "Windows structured exceptions")
+    def test_a_handled_windows_exception_is_not_written_up_as_a_crash(self):
+        # 2026-12-15: COM's 0x8001010D put "Windows fatal exception" and every
+        # thread's stack in Matt's crash.log while the app went on running.
+        with tempfile.TemporaryDirectory() as tmp:
+            result = self._trace_child(tmp, self._HANDLED_COM_EXCEPTION)
+            self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+            crash_log = Path(tmp) / "crash.log"
+            text = crash_log.read_text(encoding="utf-8", errors="replace") if crash_log.exists() else ""
+            self.assertNotIn("0x8001010d", text.lower())
+            self.assertEqual(self._traces(tmp), [], "a run that exits normally deletes its trace")
+
+    @unittest.skipUnless(os.name == "nt", "Windows file sharing")
+    def test_a_second_launch_leaves_a_running_copys_trace_alone(self):
+        # Every launch enables the trace before the single-instance check, so
+        # the launch that only hands its command over runs this too.
+        running = (
+            self._HANDLED_COM_EXCEPTION
+            + "print('ready', flush=True)\n"
+            "sys.stdin.readline()\n"
         )
         with tempfile.TemporaryDirectory() as tmp:
-            crash_log = Path(tmp) / "crash.log"
-            result = subprocess.run(
-                [sys.executable, "-c", script, str(crash_log), str(Path(ad.__file__).parent)],
-                capture_output=True, text=True, timeout=120, check=False,
-                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            env = dict(os.environ, LOCALAPPDATA=str(Path(tmp) / "localappdata"))
+            first = subprocess.Popen(
+                [sys.executable, "-c", self._TRACE_CHILD + running,
+                 str(Path(tmp) / "crash.log"), str(Path(ad.__file__).parent)],
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                text=True, env=env, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
             )
-            text = crash_log.read_text(encoding="utf-8", errors="replace") if crash_log.exists() else ""
-        self.assertNotEqual(result.returncode, 0, result.stderr[-2000:])
-        self.assertIn("fatal", text.lower(), result.stderr[-2000:])
-        self.assertIn('File "<string>", line 5', text)
+            try:
+                self.assertEqual(first.stdout.readline().strip(), "ready")
+                live = self._traces(tmp)
+                self.assertEqual(len(live), 1)
+                second = self._trace_child(tmp, "")
+                self.assertEqual(second.returncode, 0, second.stderr[-2000:])
+                self.assertEqual(self._traces(tmp), live, "the running copy's trace must stay put")
+                crash_log = Path(tmp) / "crash.log"
+                self.assertFalse(crash_log.exists() and crash_log.read_text(encoding="utf-8").strip(),
+                                 "nothing from a live copy belongs in the crash log")
+            finally:
+                first.communicate("\n", timeout=60)
+            self.assertEqual(first.returncode, 0)
+            self.assertEqual(self._traces(tmp), [])
+
+    @unittest.skipUnless(os.name == "nt", "Windows structured exceptions")
+    def test_the_self_update_exit_deletes_the_trace_too(self):
+        # schedule_companion_process_exit ends with os._exit(0), which skips
+        # atexit, and it is an exit on purpose.
+        body = (
+            self._HANDLED_COM_EXCEPTION
+            + "import time\n"
+            "ad.schedule_companion_process_exit(delay=0)\n"
+            "time.sleep(60)\n"
+            "sys.exit(3)\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            result = self._trace_child(tmp, body)
+            self.assertEqual(result.returncode, 0, result.stderr[-2000:])
+            self.assertEqual(self._traces(tmp), [])
 
     def test_unhandled_exception_hook_logs_and_notifies(self):
         notices = []
