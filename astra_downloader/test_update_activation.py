@@ -15,8 +15,9 @@ import astra_downloader as ad
 
 # Limits that only catch a hung helper. Run alone the slowest helper test takes
 # about 12 s; in the release gate two workers scan processes through WMI at
-# once at idle priority on two capped cores, and 25-30 s limits ran out.
-POWERSHELL_TIMEOUT = 120
+# once at idle priority on two capped cores, and 25-30 s limits ran out. In the
+# 2.19.2 gate the PC was out of memory and 120 s ran out too.
+POWERSHELL_TIMEOUT = 240
 
 ONEFILE_PARENT_ENV = {
     "_PYI_ARCHIVE_FILE": r"C:\Users\me\AppData\Local\AstraDownloader\AstraDownloader.exe",
@@ -193,6 +194,46 @@ function Write-RecoveryState($Status, $ActiveVersion, $RollbackVersion, $ErrorCo
                     self.assertEqual(sidecar.read_text(encoding="ascii").split()[0], expected_hash)
 
     @unittest.skipUnless(os.name == "nt", "Windows process identity")
+    def test_a_slow_process_scan_does_not_use_up_the_force_stop_time(self):
+        # 2026-12-18: on a PC running 1,200 processes each WMI ownership check
+        # took about 2 s, so the scans alone outlasted the 15 s force-stop
+        # limit and the helper gave up before trying a single kill. The first
+        # scan after the grace period sleeps here to stand in for that.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            helper, _, target = self._helper(root)
+            shutil.copyfile(Path(os.environ["SystemRoot"]) / "System32" / "ping.exe", target)
+            process = subprocess.Popen(
+                [str(target), "-t", "127.0.0.1"], stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW,
+            )
+            try:
+                prefix = helper.read_text(encoding="utf-8").split("$activated = $false", 1)[0]
+                helper.write_text(prefix + """
+$script:scan = ${function:Update-CompanionProcesses}
+$script:scanCalls = 0
+function Update-CompanionProcesses([hashtable] $Tracked) {
+    $script:scanCalls++
+    & $script:scan $Tracked
+    if ($script:scanCalls -eq 2) { Start-Sleep -Seconds 16 }
+}
+Wait-CompanionExit -GraceSeconds 0.1
+if ($script:scanCalls -lt 2) { throw 'The force-stop phase never ran' }
+""", encoding="utf-8")
+                result = subprocess.run([
+                    ad.system32_command("powershell"), "-NoProfile", "-ExecutionPolicy", "Bypass",
+                    "-File", str(helper), "-ProcessId", str(process.pid),
+                    "-TargetPath", str(target),
+                ], capture_output=True, text=True, timeout=POWERSHELL_TIMEOUT, check=False,
+                    creationflags=subprocess.CREATE_NO_WINDOW)
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                process.wait(timeout=5)
+            finally:
+                if process.poll() is None:
+                    process.terminate()
+                    process.wait(timeout=5)
+
+    @unittest.skipUnless(os.name == "nt", "Windows process identity")
     def test_shutdown_stops_only_owned_exact_path_processes(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -296,7 +337,9 @@ $parent = $null
 try {
     $parent = Start-Process -FilePath $TargetPath -ArgumentList ('/d /s /c ""' + $batch + '""') -WindowStyle Hidden -PassThru
     $ProcessId = $parent.Id
-    $deadline = [DateTime]::UtcNow.AddSeconds(5)
+    # Hang-only, like POWERSHELL_TIMEOUT: the loop leaves as soon as both
+    # children show. 5 s ran out in the 2.19.2 release gate on a loaded PC.
+    $deadline = [DateTime]::UtcNow.AddSeconds(60)
     do {
         $children = @(Get-CimInstance -ClassName Win32_Process -Filter "ParentProcessId = $($parent.Id)")
         if ($children.Count -ge 2) { break }

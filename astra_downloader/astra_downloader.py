@@ -4072,7 +4072,11 @@ function Wait-CompanionExit([double] $GraceSeconds = 45) {
             if ([DateTime]::UtcNow -ge $deadline) { break }
             Start-Sleep -Milliseconds 250
         } while ($true)
-        $forceDeadline = [DateTime]::UtcNow.AddSeconds(15)
+        # Hang-only. Each kill already waits at most 5 s and there are three
+        # passes. The scans in between ask WMI about every tracked process,
+        # about 1 to 2 s each on a PC running 1,200 processes, and a 15 s limit
+        # ran out before the first kill was even tried (2026-12-18).
+        $forceDeadline = [DateTime]::UtcNow.AddSeconds(90)
         for ($attempt = 0; $attempt -lt 3; $attempt++) {
             Update-CompanionProcesses $tracked
             foreach ($snapshot in ($tracked.Values | Sort-Object Depth -Descending)) {

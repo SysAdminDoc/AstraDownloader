@@ -16,6 +16,7 @@ repository's git log.
 
 - The automatic yt-dlp update could fail with "Access is denied" and then wait an hour before trying again, which left an outdated yt-dlp in place. Two things caused it. An antivirus scan can hold a freshly written .exe for a moment, and a download that started while the update was being fetched kept yt-dlp.exe open. The update now tries the file again for a few seconds, and when a download gets there first it waits for the queue to go idle instead of counting a failure. If you start an update by hand and a download beats it, Settings and the Astra Deck popup ask you to try again once downloads finish.
 - A video YouTube reported as DRM-protected could never be retried, even after Astra Downloader updated yt-dlp. YouTube sometimes reports an ordinary video that way to an older yt-dlp, and the next yt-dlp saves it fine. Retry now opens once yt-dlp has been updated since the failure, and the error message says so. Films and music that a service sells are still encrypted, and those still can't be saved.
+- When an app update had to close a copy of Astra that didn't exit by itself, or a yt-dlp or FFmpeg it had started, it gave up after 15 seconds. On a PC with many programs running, just looking those processes up used most of that time, so the update failed and the old version stayed. That step now allows 90 seconds. It applies to updates made from this version on.
 
 ## [2.19.1] - 2026-12-14
 
