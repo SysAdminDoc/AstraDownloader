@@ -199,20 +199,13 @@ def _redirect_persistent_state(tmp_path_factory):
 
     log_dir = tmp_path_factory.mktemp("astra-test-logs")
     install_dir = tmp_path_factory.mktemp("astra-test-install")
-    original_log, original_crash = ad.LOG_PATH, ad.CRASH_LOG_PATH
-    original_install = ad.INSTALL_DIR
-    originals = {name: getattr(ad, name) for name, _ in _REDIRECTED_INSTALL_PATHS}
+    # Never put back. A download worker a test left running can outlive the
+    # session, and its last lines then landed in the live server.log.
     ad.LOG_PATH = log_dir / "server.log"
     ad.CRASH_LOG_PATH = log_dir / "crash.log"
     ad.INSTALL_DIR = install_dir
     for name, parts in _REDIRECTED_INSTALL_PATHS:
         setattr(ad, name, install_dir.joinpath(*parts))
-    yield
-    ad.LOG_PATH = original_log
-    ad.CRASH_LOG_PATH = original_crash
-    ad.INSTALL_DIR = original_install
-    for name, value in originals.items():
-        setattr(ad, name, value)
 
 
 # Probe caches are module-wide, and they are what makes this suite
