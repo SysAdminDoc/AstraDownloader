@@ -1699,6 +1699,42 @@ class WhisperRuntimeProvisioningTests(unittest.TestCase):
             self.assertEqual((retained.parent / "whisper.dll").read_bytes(), b"old")
             self.assertEqual(retained_version, "1.0.0")
 
+    def test_a_broken_runtime_never_replaces_the_good_rollback_copy(self):
+        def runs(path, *_args, **_kwargs):
+            path = Path(path)
+            usable = path.is_file() and (path.parent / "whisper.dll").is_file()
+            return {"usable": usable, "path": str(path)}
+
+        def offline(_url, _path, **_kwargs):
+            raise RuntimeError("no network")
+
+        def online(_url, path, **_kwargs):
+            self._archive(path)
+
+        for label, download, expected in (
+            ("offline", offline, b"good"), ("online", online, b"dll"),
+        ):
+            with self.subTest(label), tempfile.TemporaryDirectory() as tmpdir:
+                root = Path(tmpdir)
+                runtime_dir = root / "whisper"
+                self._runtime(runtime_dir, b"broken", ad.WHISPER_BIN_VERSION)
+                (runtime_dir / "whisper.dll").unlink()
+                with mock.patch.object(ad, "INSTALL_DIR", root), \
+                        mock.patch.object(ad, "WHISPER_BIN_DIR", runtime_dir), \
+                        mock.patch.object(ad, "WHISPER_BIN_PATH", runtime_dir / "whisper-cli.exe"), \
+                        mock.patch.object(ad, "WHISPER_BIN_MIN_BYTES", 1), \
+                        mock.patch.object(ad, "download_file_atomic", download), \
+                        mock.patch.object(ad, "check_download_disk_space", return_value=None), \
+                        mock.patch.object(ad, "verify_file_sha256", return_value=True), \
+                        mock.patch.object(ad, "probe_whisper_runtime", side_effect=runs), \
+                        mock.patch.object(ad, "write_persistent_log"):
+                    kept = ad.managed_binary_rollback_path("whisper").parent
+                    self._runtime(kept, b"good", "1.0.0")
+                    ad.provision_whisper_runtime()
+                self.assertEqual((kept / "whisper-cli.exe").read_bytes(), b"good")
+                self.assertEqual((kept / "whisper.dll").read_bytes(), b"good")
+                self.assertEqual((runtime_dir / "whisper.dll").read_bytes(), expected)
+
     def test_a_current_or_rollback_pinned_runtime_is_left_alone(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             root = Path(tmpdir)

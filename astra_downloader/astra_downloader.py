@@ -2503,10 +2503,6 @@ def provision_whisper_runtime(progress_cb=None, config=None):
 
     tmp_zip = INSTALL_DIR / f'.whisper.{uuid.uuid4().hex}.zip'
     installed = False
-    # Every managed binary the pin UI offers a Roll back for has to keep the
-    # copy it is about to replace, or the button is permanently disabled for
-    # a tool the panel says is rollbackable.
-    retained = retain_managed_binary_rollback('whisper')
     try:
         download_file_atomic(
             WHISPER_BIN_URL,
@@ -2517,6 +2513,11 @@ def provision_whisper_runtime(progress_cb=None, config=None):
             max_bytes=HELPER_DOWNLOAD_MAX_BYTES,
         )
         verify_file_sha256(tmp_zip, WHISPER_BIN_SHA256)
+        if current.get('usable'):
+            # Every managed binary the pin UI offers a Roll back for has to
+            # keep the copy it is about to replace. Only one that runs is worth
+            # returning to: a damaged runtime used to overwrite the good copy.
+            retain_managed_binary_rollback('whisper')
         extracted = extract_archive_directory_atomic(
             tmp_zip,
             WHISPER_BIN_DIR,
@@ -2542,18 +2543,18 @@ def provision_whisper_runtime(progress_cb=None, config=None):
     except Exception as error:
         if installed:
             shutil.rmtree(WHISPER_BIN_DIR, ignore_errors=True)
-            if retained:
-                # An upgrade that installed but won't run puts the runtime it
-                # replaced back rather than leaving none.
-                try:
-                    replace_directory_with_copy(
-                        _whisper_runtime_rollback_dir(), WHISPER_BIN_DIR
-                    )
-                except Exception as restore_error:  # noqa: BLE001
-                    write_persistent_log(
-                        'Could not restore the previous whisper.cpp runtime: '
-                        f'{restore_error}'
-                    )
+        if installed or not current.get('usable'):
+            # Nothing that runs is in place now, so the last runtime that did
+            # comes back rather than leaving none.
+            try:
+                previous = managed_binary_rollback_path('whisper')
+                if probe_whisper_runtime(previous, WHISPER_BIN_MIN_BYTES).get('usable'):
+                    replace_directory_with_copy(previous.parent, WHISPER_BIN_DIR)
+            except Exception as restore_error:  # noqa: BLE001
+                write_persistent_log(
+                    'Could not restore the previous whisper.cpp runtime: '
+                    f'{restore_error}'
+                )
         write_persistent_log(f'Whisper runtime provisioning failed: {error}')
         return None
     finally:
