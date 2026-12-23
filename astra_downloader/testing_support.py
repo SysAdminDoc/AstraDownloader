@@ -23,6 +23,7 @@ import time
 import types
 import unittest
 import zipfile
+from contextlib import contextmanager
 from datetime import date, datetime, timedelta
 from unittest import mock
 from pathlib import Path
@@ -33,6 +34,7 @@ import astra_downloader as ad
 __all__ = (
     "FakeConfig",
     "FakeHistory",
+    "automatic_retries",
     "fresh_ytdlp_version",
     "ytdlp_invocations",
     "_retire_test_window",
@@ -136,6 +138,19 @@ class FakeHistory:
 
     def load(self):
         return list(self.entries)
+
+
+@contextmanager
+def automatic_retries(delay):
+    """Run every automatic attempt after ``delay`` seconds, or none for None."""
+    import self_repair
+
+    waits = self_repair.AUTO_RETRY_DELAYS
+    changed = {} if delay is None else {
+        code: (delay,) * len(steps) for code, steps in waits.items()
+    }
+    with mock.patch.dict(waits, changed, clear=True):
+        yield
 
 
 _RETAINED_TEST_WINDOWS = []

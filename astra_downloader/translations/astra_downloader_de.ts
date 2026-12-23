@@ -1739,8 +1739,8 @@
       <translation>Indikator für Erweiterungsserverstatus: Fehler</translation>
     </message>
     <message>
-      <source>Server failed to start. Check the log for details.</source>
-      <translation>Serverstart fehlgeschlagen. Prüfen Sie das Protokoll auf Details.</translation>
+      <source>Server failed to start. It will be tried again automatically.</source>
+      <translation>Serverstart fehlgeschlagen. Er wird automatisch erneut versucht.</translation>
     </message>
     <message>
       <source>Installing yt-dlp…</source>
@@ -1763,8 +1763,8 @@
       <translation>Die ffmpeg-Aktualisierung ist fehlgeschlagen. Die vorherige Version ist weiterhin installiert.</translation>
     </message>
     <message>
-      <source>Setup failed. Check the log for details.</source>
-      <translation>Die Einrichtung ist fehlgeschlagen. Details finden Sie im Protokoll.</translation>
+      <source>Setup didn't finish. It will be tried again automatically.</source>
+      <translation>Die Einrichtung wurde nicht abgeschlossen. Sie wird automatisch erneut versucht.</translation>
     </message>
     <message>
       <source>No videos found</source>
@@ -1997,6 +1997,14 @@
     <message>
       <source>Fetching metadata</source>
       <translation>Metadaten werden abgerufen</translation>
+    </message>
+    <message>
+      <source>That attempt didn't work. Next one in {duration}</source>
+      <translation>Dieser Versuch hat nicht geklappt. Der nächste folgt in {duration}</translation>
+    </message>
+    <message>
+      <source>Trying again</source>
+      <translation>Neuer Versuch</translation>
     </message>
     <message>
       <source>{title} status: {status}</source>
@@ -2381,6 +2389,10 @@
     <message>
       <source>{runtime} {version} is below the runtime floor {floor}; update it before downloading.</source>
       <translation>{runtime} {version} liegt unter der Laufzeituntergrenze {floor}; vor dem Herunterladen aktualisieren.</translation>
+    </message>
+    <message>
+      <source>Repairing download tools</source>
+      <translation>Downloadwerkzeuge werden repariert</translation>
     </message>
     <message>
       <source>First cookie expires</source>
@@ -4583,8 +4595,32 @@
       <translation>ffmpeg fehlt, ist veraltet oder ist beim Zusammenführen/Extrahieren fehlgeschlagen.</translation>
     </message>
     <message>
-      <source>Open Astra Downloader and refresh ffmpeg before retrying.</source>
-      <translation>Öffnen Sie Astra Downloader und aktualisieren Sie ffmpeg, bevor Sie es erneut versuchen.</translation>
+      <source>Astra Downloader checked ffmpeg and tried again on its own. If this keeps happening, refresh ffmpeg in Settings, then retry.</source>
+      <translation>Astra Downloader hat ffmpeg geprüft und es selbst erneut versucht. Falls das weiter vorkommt, aktualisieren Sie ffmpeg in den Einstellungen und versuchen Sie es dann erneut.</translation>
+    </message>
+    <message>
+      <source>The site left out part of this video, so the file has a gap.</source>
+      <translation>Die Website hat einen Teil dieses Videos ausgelassen, daher hat die Datei eine Lücke.</translation>
+    </message>
+    <message>
+      <source>Astra Downloader already tried again on its own. The site may send the missing part later, so retry in a few minutes.</source>
+      <translation>Astra Downloader hat es bereits selbst erneut versucht. Möglicherweise liefert die Website den fehlenden Teil später, versuchen Sie es also in einigen Minuten erneut.</translation>
+    </message>
+    <message>
+      <source>retry-later</source>
+      <translation>retry-later</translation>
+    </message>
+    <message>
+      <source>yt-dlp is missing or would not start.</source>
+      <translation>yt-dlp fehlt oder ließ sich nicht starten.</translation>
+    </message>
+    <message>
+      <source>Astra Downloader puts yt-dlp back on its own. If this keeps happening, antivirus software may be removing yt-dlp.exe from the Astra Downloader folder.</source>
+      <translation>Astra Downloader stellt yt-dlp selbst wieder her. Falls das weiter vorkommt, entfernt möglicherweise ein Virenschutzprogramm yt-dlp.exe aus dem Astra-Downloader-Ordner.</translation>
+    </message>
+    <message>
+      <source>repair-ytdlp</source>
+      <translation>repair-ytdlp</translation>
     </message>
     <message>
       <source>Astra Downloader could not reach the site or a required provider.</source>

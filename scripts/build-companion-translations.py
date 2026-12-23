@@ -1237,8 +1237,8 @@ CATALOGS = {
             "Indikator für Serverstatus: Fehler",
         "Extension server status indicator: Error":
             "Indikator für Erweiterungsserverstatus: Fehler",
-        "Server failed to start. Check the log for details.":
-            "Serverstart fehlgeschlagen. Prüfen Sie das Protokoll auf Details.",
+        "Server failed to start. It will be tried again automatically.":
+            "Serverstart fehlgeschlagen. Er wird automatisch erneut versucht.",
         "Installing yt-dlp…":
             "yt-dlp wird installiert…",
         "Preparing transcription model…":
@@ -1419,8 +1419,26 @@ CATALOGS = {
             "sign-in-and-retry",
         "ffmpeg is missing, stale, or failed during merge/extract.":
             "ffmpeg fehlt, ist veraltet oder ist beim Zusammenführen/Extrahieren fehlgeschlagen.",
-        "Open Astra Downloader and refresh ffmpeg before retrying.":
-            "Öffnen Sie Astra Downloader und aktualisieren Sie ffmpeg, bevor Sie es erneut versuchen.",
+        "Astra Downloader checked ffmpeg and tried again on its own. If this keeps happening, refresh ffmpeg in Settings, then retry.":
+            "Astra Downloader hat ffmpeg geprüft und es selbst erneut versucht. Falls das weiter vorkommt, aktualisieren Sie ffmpeg in den Einstellungen und versuchen Sie es dann erneut.",
+        "The site left out part of this video, so the file has a gap.":
+            "Die Website hat einen Teil dieses Videos ausgelassen, daher hat die Datei eine Lücke.",
+        "Astra Downloader already tried again on its own. The site may send the missing part later, so retry in a few minutes.":
+            "Astra Downloader hat es bereits selbst erneut versucht. Möglicherweise liefert die Website den fehlenden Teil später, versuchen Sie es also in einigen Minuten erneut.",
+        "retry-later":
+            "retry-later",
+        "yt-dlp is missing or would not start.":
+            "yt-dlp fehlt oder ließ sich nicht starten.",
+        "Astra Downloader puts yt-dlp back on its own. If this keeps happening, antivirus software may be removing yt-dlp.exe from the Astra Downloader folder.":
+            "Astra Downloader stellt yt-dlp selbst wieder her. Falls das weiter vorkommt, entfernt möglicherweise ein Virenschutzprogramm yt-dlp.exe aus dem Astra-Downloader-Ordner.",
+        "repair-ytdlp":
+            "repair-ytdlp",
+        "Trying again":
+            "Neuer Versuch",
+        "That attempt didn't work. Next one in {duration}":
+            "Dieser Versuch hat nicht geklappt. Der nächste folgt in {duration}",
+        "Repairing download tools":
+            "Downloadwerkzeuge werden repariert",
         "refresh-ffmpeg":
             "refresh-ffmpeg",
         "Astra Downloader could not reach the site or a required provider.":
@@ -2272,8 +2290,8 @@ CATALOGS["de"].update({
     "Setup complete.": "Einrichtung abgeschlossen.",
     "ffmpeg refresh failed. The previous copy is still installed.":
         "Die ffmpeg-Aktualisierung ist fehlgeschlagen. Die vorherige Version ist weiterhin installiert.",
-    "Setup failed. Check the log for details.":
-        "Die Einrichtung ist fehlgeschlagen. Details finden Sie im Protokoll.",
+    "Setup didn't finish. It will be tried again automatically.":
+        "Die Einrichtung wurde nicht abgeschlossen. Sie wird automatisch erneut versucht.",
     "mp3": "mp3",
     "m4a": "m4a",
     "opus": "opus",

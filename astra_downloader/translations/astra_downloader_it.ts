@@ -1739,8 +1739,8 @@
       <translation>Extension server status indicator: Error</translation>
     </message>
     <message>
-      <source>Server failed to start. Check the log for details.</source>
-      <translation>Server failed to start. Check the log for details.</translation>
+      <source>Server failed to start. It will be tried again automatically.</source>
+      <translation>Server failed to start. It will be tried again automatically.</translation>
     </message>
     <message>
       <source>Installing yt-dlp…</source>
@@ -1763,8 +1763,8 @@
       <translation>ffmpeg refresh failed. The previous copy is still installed.</translation>
     </message>
     <message>
-      <source>Setup failed. Check the log for details.</source>
-      <translation>Setup failed. Check the log for details.</translation>
+      <source>Setup didn't finish. It will be tried again automatically.</source>
+      <translation>Setup didn't finish. It will be tried again automatically.</translation>
     </message>
     <message>
       <source>No videos found</source>
@@ -1997,6 +1997,14 @@
     <message>
       <source>Fetching metadata</source>
       <translation>Fetching metadata</translation>
+    </message>
+    <message>
+      <source>That attempt didn't work. Next one in {duration}</source>
+      <translation>That attempt didn't work. Next one in {duration}</translation>
+    </message>
+    <message>
+      <source>Trying again</source>
+      <translation>Trying again</translation>
     </message>
     <message>
       <source>{title} status: {status}</source>
@@ -2381,6 +2389,10 @@
     <message>
       <source>{runtime} {version} is below the runtime floor {floor}; update it before downloading.</source>
       <translation>{runtime} {version} is below the runtime floor {floor}; update it before downloading.</translation>
+    </message>
+    <message>
+      <source>Repairing download tools</source>
+      <translation>Repairing download tools</translation>
     </message>
     <message>
       <source>First cookie expires</source>
@@ -4583,8 +4595,32 @@
       <translation>ffmpeg is missing, stale, or failed during merge/extract.</translation>
     </message>
     <message>
-      <source>Open Astra Downloader and refresh ffmpeg before retrying.</source>
-      <translation>Open Astra Downloader and refresh ffmpeg before retrying.</translation>
+      <source>Astra Downloader checked ffmpeg and tried again on its own. If this keeps happening, refresh ffmpeg in Settings, then retry.</source>
+      <translation>Astra Downloader checked ffmpeg and tried again on its own. If this keeps happening, refresh ffmpeg in Settings, then retry.</translation>
+    </message>
+    <message>
+      <source>The site left out part of this video, so the file has a gap.</source>
+      <translation>The site left out part of this video, so the file has a gap.</translation>
+    </message>
+    <message>
+      <source>Astra Downloader already tried again on its own. The site may send the missing part later, so retry in a few minutes.</source>
+      <translation>Astra Downloader already tried again on its own. The site may send the missing part later, so retry in a few minutes.</translation>
+    </message>
+    <message>
+      <source>retry-later</source>
+      <translation>retry-later</translation>
+    </message>
+    <message>
+      <source>yt-dlp is missing or would not start.</source>
+      <translation>yt-dlp is missing or would not start.</translation>
+    </message>
+    <message>
+      <source>Astra Downloader puts yt-dlp back on its own. If this keeps happening, antivirus software may be removing yt-dlp.exe from the Astra Downloader folder.</source>
+      <translation>Astra Downloader puts yt-dlp back on its own. If this keeps happening, antivirus software may be removing yt-dlp.exe from the Astra Downloader folder.</translation>
+    </message>
+    <message>
+      <source>repair-ytdlp</source>
+      <translation>repair-ytdlp</translation>
     </message>
     <message>
       <source>Astra Downloader could not reach the site or a required provider.</source>

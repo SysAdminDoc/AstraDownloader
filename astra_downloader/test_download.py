@@ -4503,6 +4503,7 @@ class EndToEndDownloadTests(unittest.TestCase):
             popen_factory = self._make_fake_popen(fake_lines, returncode=1)
             with mock.patch.object(ad.subprocess, 'Popen', popen_factory), \
                  mock.patch.object(ad, 'probe_po_token_provider', return_value=None), \
+                 automatic_retries(delay=0), \
                  mock.patch.object(ad, 'write_persistent_log', return_value=None):
                 dl_id, err = manager.start_download(
                     url="https://www.youtube.com/watch?v=postProcessFail",
@@ -4577,6 +4578,7 @@ class EndToEndDownloadTests(unittest.TestCase):
                      mock.patch.object(ad, 'probe_po_token_provider', return_value=None), \
                      mock.patch.object(ad, 'probe_javascript_runtime', return_value={}), \
                      mock.patch.object(ad, 'write_persistent_log', return_value=None), \
+                     automatic_retries(delay=None), \
                      mock.patch.object(ad, 'terminate_process_tree') as terminate:
                     dl_id, err = manager.start_download(
                         url="https://www.youtube.com/watch?v=crashCase",
@@ -7065,7 +7067,8 @@ class SiteLoginDownloadTests(unittest.TestCase):
         def unreachable(*_a, **_k):
             raise NativeSourceError("Kick could not be reached", code="network-unreachable")
 
-        _argv, download, _body = self._run(self._KICK_VOD, native_source=unreachable)
+        with automatic_retries(delay=None):
+            _argv, download, _body = self._run(self._KICK_VOD, native_source=unreachable)
         self.assertEqual(download.status, "failed")
         self.assertEqual(download.error_code, "network-unreachable")
         self.assertIn(download.error_code, ad.DOWNLOAD_RETRYABLE_ERROR_CODES)

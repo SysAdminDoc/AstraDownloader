@@ -39,6 +39,8 @@ Version 2.19.1 and newer also keep themselves current. Astra checks GitHub for a
 
 The app downloads its managed yt-dlp and FFmpeg tools during first-run setup. YouTube may also need a JavaScript runtime. Internet access is required. Neither download includes an offline-ready tool bundle.
 
+After that the installed app looks after them. It replaces a tool that's missing or won't start, keeps yt-dlp and FFmpeg current, and tries a failed download again when another attempt might work. The guide explains [what it repairs and what it can't](docs/USER_GUIDE.md#automatic-repair).
+
 These Windows builds are unsigned. Check the SHA-256 against the matching sidecar on the release page **before running the file**. A matching hash checks the downloaded bytes. It isn't a publisher signature.
 
 ```powershell

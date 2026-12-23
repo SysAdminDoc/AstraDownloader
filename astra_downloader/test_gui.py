@@ -6695,7 +6695,7 @@ class WindowTeardownTests(unittest.TestCase):
 
         logs = []
         cancelled = []
-        timers = [Timer() for _ in range(6)]
+        timers = [Timer() for _ in range(8)]
         window = types.SimpleNamespace(
             _force_exit=True,
             config=FakeConfig({"CloseToTray": False}),
@@ -6717,6 +6717,8 @@ class WindowTeardownTests(unittest.TestCase):
             _format_probe_timer=timers[3],
             _ui_refresh_timer=timers[4],
             _history_filter_timer=timers[5],
+            server_watch_timer=timers[6],
+            maintenance_timer=timers[7],
         )
         event = Event()
 
@@ -6826,6 +6828,8 @@ class WindowTeardownTests(unittest.TestCase):
             _format_probe_timer=Timer(),
             _ui_refresh_timer=Timer(),
             _history_filter_timer=Timer(),
+            server_watch_timer=Timer(),
+            maintenance_timer=Timer(),
         )
 
         event = Event()

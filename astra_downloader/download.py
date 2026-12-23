@@ -55,6 +55,19 @@ except ImportError:  # Flat source-path compatibility.
     )
 
 try:
+    from .self_repair import (
+        RETRY_DEFAULT_CLIENTS, RETRY_IMPERSONATE, RETRY_PREFER_HLS,
+        TOOL_RELATED_FAILURES, UPDATE_RELATED_FAILURES,
+        automatic_retry_delay, automatic_retry_limit, retry_adjustments,
+    )
+except ImportError:  # Flat source-path compatibility.
+    from self_repair import (
+        RETRY_DEFAULT_CLIENTS, RETRY_IMPERSONATE, RETRY_PREFER_HLS,
+        TOOL_RELATED_FAILURES, UPDATE_RELATED_FAILURES,
+        automatic_retry_delay, automatic_retry_limit, retry_adjustments,
+    )
+
+try:
     from .sites import (
         build_site_cookie_filter, build_site_extractor_args,
         describe_site_auth, select_impersonate_target, site_display_name,
@@ -248,6 +261,8 @@ DOWNLOAD_RETRYABLE_ERROR_CODES = {
     # Transient by definition: the limit expires on its own.
     'rate-limited',
     'network-unreachable',
+    'incomplete-media',
+    'ytdlp-unusable',
     'po-provider-stale',
     'po-token-required',
     'cookie-jar-failed',
@@ -902,8 +917,28 @@ DOWNLOAD_FAILURE_RECOVERY = {
     },
     'ffmpeg-missing-or-stale': {
         'error': 'ffmpeg is missing, stale, or failed during merge/extract.',
-        'advice': 'Open Astra Downloader and refresh ffmpeg before retrying.',
+        'advice': (
+            'Astra Downloader checked ffmpeg and tried again on its own. If '
+            'this keeps happening, refresh ffmpeg in Settings, then retry.'
+        ),
         'next_action': 'refresh-ffmpeg',
+    },
+    'incomplete-media': {
+        'error': 'The site left out part of this video, so the file has a gap.',
+        'advice': (
+            'Astra Downloader already tried again on its own. The site may '
+            'send the missing part later, so retry in a few minutes.'
+        ),
+        'next_action': 'retry-later',
+    },
+    'ytdlp-unusable': {
+        'error': 'yt-dlp is missing or would not start.',
+        'advice': (
+            'Astra Downloader puts yt-dlp back on its own. If this keeps '
+            'happening, antivirus software may be removing yt-dlp.exe from '
+            'the Astra Downloader folder.'
+        ),
+        'next_action': 'repair-ytdlp',
     },
     'network-unreachable': {
         'error': 'Astra Downloader could not reach the site or a required provider.',
@@ -2439,6 +2474,16 @@ def build_impersonate_args(config, available_targets):
     return ['--impersonate', target]
 
 
+def without_player_client(args):
+    """Drop the pinned YouTube player clients and leave yt-dlp's own choice."""
+    kept = []
+    for index in range(0, len(args), 2):
+        pair = args[index:index + 2]
+        if not str(pair[-1]).startswith('youtube:player_client='):
+            kept += pair
+    return kept
+
+
 def build_site_default_args(url, *, configured_target='', available_targets=(),
                             explicit_referer=''):
     """Compile the per-site argv a URL needs on top of the global settings.
@@ -3632,6 +3677,24 @@ def parse_retry_after_seconds(lines):
     return None
 
 
+def _names_no_failure(line):
+    """True for an output line whose wording would name the wrong cause.
+
+    yt-dlp warns about ffmpeg, ffprobe and DRM while it works around them, so
+    those warnings are true and still say nothing about why the run ended. On
+    2026-12-23 a finished video was reported as "ffmpeg is missing" over the
+    line "WARNING: Unable to extract metadata: ffprobe not found". Warnings
+    about a JavaScript runtime, a PO token or SABR formats stay: yt-dlp never
+    says those louder than a warning.
+    """
+    low = str(line or '').strip().lower()
+    if low.startswith('warning:'):
+        return any(word in low for word in ('ffmpeg', 'ffprobe', 'drm'))
+    # The tail is joined into one text, so a line that only mentions ffmpeg
+    # would pair up with the word "failed" from a different line.
+    return 'ffmpeg' in low and _classify_failure_text(low) != 'ffmpeg-missing-or-stale'
+
+
 def classify_download_failure(message='', lines=None):
     # Two-pass: classify the definitive final error message first, and only
     # consult the output tail when the message alone is unrecognized. Without
@@ -3643,7 +3706,9 @@ def classify_download_failure(message='', lines=None):
         return primary
     text_parts = [str(message or '')]
     if lines:
-        text_parts.extend(str(line or '') for line in lines)
+        text_parts.extend(
+            str(line or '') for line in lines if not _names_no_failure(line)
+        )
     # The tail is many lines about many items joined into one blob, so it is
     # ranked rather than filtered. Session-level causes go first: a note about
     # one playlist entry must not outrank the transport failure that ended the
@@ -3685,6 +3750,10 @@ def _classify_failure_text(text, aggregated=False):
     """
     if not text.strip():
         return None
+    if not aggregated and any(marker in text for marker in (
+        'did not get any data blocks', 'the downloaded file is empty',
+    )):
+        return 'incomplete-media'
     if (
         'deno' in text
         and ('javascript runtime' in text or 'signature' in text or 'n/sig' in text
@@ -3915,6 +3984,21 @@ class Download:
         # file may already hold most of the media — sending it there restarts a
         # 4 GB file from zero. Set on the paths that continue existing work.
         self.resume_partial = False
+        # Attempts Astra made on its own since the user last asked for this
+        # download, and the failure the next one is answering.
+        self.auto_attempts = 0
+        self.auto_retry_code = ""
+        # Wall-clock epoch seconds the next automatic attempt waits for, or
+        # None. Not persisted: a restart recovers the item like any other
+        # interrupted download.
+        self.retry_at = None
+        # The browser's cookies, kept in memory only while an attempt is still
+        # owed. The jar written from them is gone as soon as yt-dlp exits.
+        self._retry_cookies = None
+        # True while a worker has yet to decide whether a failure is final.
+        self._settling = False
+        # (original, kept copy) of the finished file a re-download replaces.
+        self._kept_copy = None
         # A subtitle-only retry keeps the completed media path and is durable so
         # a restart cannot silently turn it into a full media download.
         self.subtitle_retry = False
@@ -3963,16 +4047,21 @@ class Download:
         return site_failure_note_for_url(self.url)
 
     def to_dict(self):
+        # A client polling between "yt-dlp failed" and "trying again" would
+        # stop watching a download that is about to succeed.
+        undecided = self._settling and self.status == 'failed'
         payload = {
             "id": self.id, "url": self.url, "title": self.title,
-            "status": self.status, "step": self.step,
+            "status": "downloading" if undecided else self.status,
+            "step": "retrying" if undecided else self.step,
             "progress": round(self.progress, 1),
             "speed": self.speed, "eta": self.eta, "filename": self.filename,
-            "error": self.error, "audioOnly": self.audio_only,
+            "error": "" if undecided else self.error,
+            "audioOnly": self.audio_only,
             "format": self.format, "quality": self.quality,
             "requiresAuth": self.requires_auth,
             "retryable": bool(
-                (self.status == 'failed'
+                (self.status == 'failed' and not undecided
                  and self.error_code in DOWNLOAD_RETRYABLE_ERROR_CODES)
                 or (self.status == 'complete'
                     and self.error_code in DOWNLOAD_SUBTITLE_RETRYABLE_ERROR_CODES)
@@ -3980,7 +4069,10 @@ class Download:
         }
         if self.command_args:
             payload["commandArgs"] = list(self.command_args)
-        if self.error_code:
+        if self.is_waiting_to_retry():
+            payload["retrying"] = True
+            payload["retryAttempt"] = self.auto_attempts
+        if self.error_code and not undecided:
             payload["error_code"] = self.error_code
             payload["advice"] = self.error_advice
             payload["next_action"] = self.error_action
@@ -4015,6 +4107,16 @@ class Download:
             payload["audioLanguageNote"] = self.audio_language_note
         return payload
 
+    def is_waiting_to_retry(self):
+        """True between a failed attempt and the automatic one after it."""
+        return self.status == "pending" and self.retry_at is not None
+
+    def clear_automatic_retry(self):
+        """Start counting from zero, because the user asked for this run."""
+        self.auto_attempts = 0
+        self.auto_retry_code = ""
+        self.retry_at = None
+
     def is_scheduled(self, now=None):
         """True while this item is waiting for its start time."""
         if self.status != "pending" or self.not_before_utc is None:
@@ -4033,6 +4135,7 @@ class Download:
 RESUME_ROLLBACK_FIELDS = (
     'status', 'step', 'error', 'error_code', 'error_advice', 'error_action',
     'requires_auth', '_cookies', 'resume_partial',
+    'auto_attempts', 'auto_retry_code', 'retry_at',
 )
 RETRY_ROLLBACK_FIELDS = (
     'status', 'step', 'command_args', 'progress', 'speed', 'eta', 'filename',
@@ -4041,7 +4144,7 @@ RETRY_ROLLBACK_FIELDS = (
     'requires_auth', '_cookies', 'resume_partial', 'subtitle_retry',
     'sabr_capped_warning', 'subtitle_written', 'delivered_height',
     'delivered_language', 'delivered_language_preference', 'audio_language_note',
-    'delivered_files',
+    'delivered_files', 'auto_attempts', 'auto_retry_code', 'retry_at',
 )
 # start_download() reuses an existing needs-auth record rather than queueing a
 # duplicate, so it overwrites the whole request and must be able to put the
@@ -4897,6 +5000,7 @@ class DownloadManagerCore:
                     # block, so release the reserved slot here.
                     self._running_ids.discard(dl.id)
                     dl._cookies = None
+                    dl._retry_cookies = None
                     dl._credentials = None
                     dl._video_password = ""
                     skip_launch = True
@@ -4905,6 +5009,7 @@ class DownloadManagerCore:
                     subtitle_retry = bool(getattr(dl, 'subtitle_retry', False))
                     cookies = None if subtitle_retry else dl._cookies
                     dl._cookies = None
+                    dl._retry_cookies = cookies
             if skip_launch:
                 self._sweep_download_intermediates(dl)
                 continue
@@ -4956,6 +5061,7 @@ class DownloadManagerCore:
                         self._running_ids.discard(dl.id)
                         jar = dl.cookies_file
                         dl.cookies_file = None
+                        dl._retry_cookies = None
                         dl._credentials = None
                         dl._video_password = ""
                         if jar:
@@ -4977,6 +5083,7 @@ class DownloadManagerCore:
                     with self._lock:
                         self._running_ids.discard(dl.id)
                         dl.status = 'failed'
+                        dl._retry_cookies = None
                         apply_download_failure_classification(dl, 'cookie-jar-failed')
                         dl.mark_terminal()
                         self._persist_async_locked()
@@ -5005,6 +5112,7 @@ class DownloadManagerCore:
                             # reason: the worker failed before cleanup and the jar may already be gone
                             pass
                         dl.cookies_file = None
+                    dl._retry_cookies = None
                     dl._credentials = None
                     dl._video_password = ""
                     self._persist_async_locked()
@@ -5035,10 +5143,16 @@ class DownloadManagerCore:
         finally:
             with self._lock:
                 self._running_ids.discard(dl.id)
-                # Never keep a password in the live queue after the process
-                # that needed it has finished.
-                dl._credentials = None
-                dl._video_password = ""
+                dl._settling = False
+                if dl.is_waiting_to_retry():
+                    # The next attempt needs the same sign-in as this one.
+                    dl._cookies = dl._retry_cookies
+                else:
+                    # Never keep a password in the live queue after the
+                    # process that needed it has finished.
+                    dl._credentials = None
+                    dl._video_password = ""
+                dl._retry_cookies = None
                 if dl.status in DOWNLOAD_RUNNING_STATES:
                     dl.status = 'failed'
                     dl.error = 'Download worker stopped before reporting a result.'
@@ -5054,7 +5168,12 @@ class DownloadManagerCore:
                 # downloads were running. No yt-dlp.exe is in flight, so the
                 # staged binary can be swapped in without a file-in-use race.
                 if self.active_count() == 0:
-                    self.maybe_refresh_ytdlp('queue-idle')
+                    self.maybe_refresh_ytdlp(
+                        'after-failure'
+                        if dl.auto_attempts
+                        and dl.auto_retry_code in UPDATE_RELATED_FAILURES
+                        and dl.status != 'complete' else 'queue-idle'
+                    )
 
     @staticmethod
     def _host_backoff_key(url):
@@ -5399,7 +5518,13 @@ class DownloadManagerCore:
             for dl in self._ordered_pending_locked():
                 if dl.status != 'pending':
                     continue
-                not_before = getattr(dl, "not_before_utc", None)
+                not_before = max(
+                    (
+                        stamp for stamp in (dl.not_before_utc, dl.retry_at)
+                        if stamp is not None
+                    ),
+                    default=None,
+                )
                 if not_before is not None and not_before > now:
                     # Skipped, not a barrier: later runnable work still goes.
                     # The one wake timer is re-armed for the earliest start,
@@ -5418,6 +5543,9 @@ class DownloadManagerCore:
                             continue
                         running_per_profile[key] = running_per_profile.get(key, 0) + 1
                 dl.status = 'queued'
+                if dl.retry_at is not None:
+                    dl.retry_at = None
+                    dl.error = ''
                 if dl.not_before_utc is not None:
                     dl.not_before_utc = None
                     schedule_cleared = True
@@ -6586,8 +6714,212 @@ class DownloadManagerCore:
                     # reason: a locked partial transcript is safe to retry later
                     pass
 
+    def _repair_tools(self, reason):
+        """Check yt-dlp, ffmpeg and ffprobe, and replace any that won't run."""
+        hook = self._dependencies.get('repair_tools')
+        if hook is None:
+            return
+        try:
+            hook(reason)
+        except Exception as error:  # noqa: BLE001
+            self._dependencies['write_persistent_log'](
+                f"Self-repair did not finish: {error}"
+            )
+
+    def _judge_delivered_file(self, dl):
+        """What a run that exited with an error left behind.
+
+        yt-dlp exits 1 over a single empty media segment and still merges and
+        moves the file, so the exit code alone can't tell a finished video
+        from a damaged one. Returns 'whole', 'incomplete', or '' when this run
+        delivered nothing that can be judged.
+        """
+        check = self._dependencies.get('check_delivered_media')
+        if check is None or len(dl.delivered_files) != 1 or is_playlist_url(dl.url):
+            return ''
+        # A clip, or a video with segments cut out, is shorter than the length
+        # yt-dlp reports. Its tracks are still held against each other.
+        config = self._effective_config_for_url(dl.url, dl.profile_name)
+        shortened = bool(dl.section) or bool(
+            config.get('SponsorBlock')
+            and config.get('SponsorBlockAction') != 'mark'
+        )
+        expected = 0 if shortened else dl.duration
+        path = dl.delivered_files[0]
+        whole, reason = check(path, expected)
+        if whole is None:
+            self._repair_tools('a finished file could not be checked')
+            whole, reason = check(path, expected)
+        verdict = {
+            True: 'It is complete, so it was kept.',
+            False: f'It was not accepted: {reason}.',
+        }.get(whole, f'It could not be checked: {reason}.')
+        self._dependencies['write_persistent_log'](
+            f"Download {dl.id}: yt-dlp reported an error but saved a file. "
+            + verdict
+        )
+        # A file nothing could check says nothing about the failure, so
+        # yt-dlp's own error lines still decide what happened.
+        return {True: 'whole', False: 'incomplete'}.get(whole, '')
+
+    def _log_failure_tail(self, dl, lines):
+        """Leave the evidence for a failure in server.log."""
+        kept = [
+            re.sub(r'https?://\S+', '<url>', str(line))[:300]
+            for line in lines or ()
+            if not str(line).startswith('MDLP')
+            and not re.match(r'\[download\]\s+[\d.]+%', str(line))
+        ]
+        if kept:
+            self._dependencies['write_persistent_log'](
+                f"Download {dl.id} failed ({dl.error_code or 'no known cause'}). "
+                "yt-dlp said: " + ' | '.join(kept[-12:])
+            )
+
+    def _keep_previous_copy(self, dl):
+        """Hold on to the finished file this re-download is about to replace.
+
+        --force-overwrites deletes the old file before the new one starts, so
+        a failed re-download used to cost the user the copy they had. A hard
+        link takes no space and is gone again once the new file is saved.
+        """
+        if dl._kept_copy or dl.resume_partial or dl.subtitles_only:
+            return
+        if is_playlist_url(dl.url):
+            return
+        try:
+            row = next((
+                entry for entry in reversed(self.history.load())
+                if entry.get('url') == dl.url
+                and entry.get('status') == 'complete'
+                and bool(entry.get('audioOnly')) == bool(dl.audio_only)
+                and entry.get('filename')
+            ), None)
+            if row is None:
+                return
+            original = Path(row['filename'])
+            if not original.is_file():
+                return
+            keep = original.with_name(
+                f'{original.stem} (previous copy){original.suffix}'
+            )
+            if keep.exists():
+                # Left by a run the PC cut short. Only the same file is ours.
+                if not os.path.samefile(original, keep):
+                    return
+            else:
+                os.link(original, keep)
+            dl._kept_copy = (original, keep)
+        except Exception:  # noqa: BLE001
+            # reason: some drives have no hard links; the download still runs without the safety copy
+            return
+
+    def _settle_previous_copy(self, dl):
+        """Drop the kept copy after a success, or put it back after a failure."""
+        kept, dl._kept_copy = dl._kept_copy, None
+        if not kept:
+            return
+        original, keep = kept
+        try:
+            if dl.status == 'complete' or (
+                original.exists() and os.path.samefile(original, keep)
+            ):
+                keep.unlink(missing_ok=True)
+                return
+            os.replace(keep, original)
+            self._dependencies['write_persistent_log'](
+                f"Download {dl.id}: the new copy did not finish, so the "
+                "previous file was put back."
+            )
+        except OSError as error:
+            self._dependencies['write_persistent_log'](
+                f"Download {dl.id}: the previous file is still saved as "
+                f"\"{keep.name}\" ({error})."
+            )
+
+    def _queue_automatic_retry(self, dl):
+        """Send a failed run back to the queue when another attempt may work.
+
+        Returns False when the failure is final and should be recorded. Only a
+        run the scheduler started can go back to it.
+        """
+        with self._lock:
+            if (
+                dl.status != 'failed' or self._closing
+                or dl.id not in self._running_ids
+                # Entries missing from a playlist that saved others are mostly
+                # private or removed, and asking again won't bring them back.
+                or (dl.delivered_files and is_playlist_url(dl.url))
+            ):
+                return False
+            code = dl.error_code
+            delay = automatic_retry_delay(code, dl.auto_attempts, dl.error)
+            if delay is None:
+                return False
+            failure = snapshot_download_fields(dl, (
+                'status', 'step', 'error', 'error_code', 'error_advice',
+                'error_action',
+            ))
+            needs_repair = code in TOOL_RELATED_FAILURES
+            if needs_repair:
+                dl.status = 'downloading'
+                dl.step = 'repairing'
+                dl.error = ''
+                dl.error_code = ''
+                dl.error_advice = ''
+                dl.error_action = ''
+        if needs_repair:
+            self.progress_updated.emit()
+            self._repair_tools(code or 'a download failed without a known cause')
+        with self._lock:
+            if self._closing or dl.status == 'cancelled':
+                if dl.status != 'cancelled':
+                    restore_download_fields(dl, failure)
+                return False
+            dl.auto_attempts += 1
+            dl.auto_retry_code = code
+            dl.retry_at = time.time() + delay
+            # A cut-short file has to be fetched again from the start. After a
+            # dropped connection the part already on disk is worth keeping,
+            # and once bytes have moved the old output file is already gone.
+            # A server that rejects the resume point would reject it every time.
+            restart = (
+                code == 'incomplete-media'
+                or 'http error 416' in str(failure['error'] or '').lower()
+            )
+            dl.resume_partial = not restart and (
+                dl.resume_partial or (
+                    dl.progress > 0
+                    and code in ('network-unreachable', 'blocked-by-site', 'rate-limited')
+                )
+            )
+            limit = max(automatic_retry_limit(code), dl.auto_attempts)
+            dl.status = 'pending'
+            dl.step = 'pending'
+            dl.progress = 0.0
+            dl.speed = ''
+            dl.eta = ''
+            dl.filename = ''
+            dl.error = (
+                "That attempt didn't work. Trying again automatically "
+                f"({dl.auto_attempts} of {limit})."
+            )
+            dl.error_code = ''
+            dl.error_advice = ''
+            dl.error_action = ''
+            dl._settling = False
+            self._clear_run_flags(dl)
+            self._persist_async_locked()
+        self._dependencies['write_persistent_log'](
+            f"Download {dl.id}: automatic attempt {dl.auto_attempts} of {limit} "
+            f"in {delay} s after {code or 'a failure with no known cause'}."
+        )
+        self.progress_updated.emit()
+        return True
+
     def _record_terminal_download(self, dl):
         """Persist history and emit completion after any terminal worker path."""
+        dl._settling = False
         dl.mark_terminal()
         self._record_host_circuit_outcome(dl)
         if dl.status in DOWNLOAD_TERMINAL_STATES:
@@ -6703,6 +7035,7 @@ class DownloadManagerCore:
                 return
             dl.status = "downloading"
             dl.step = "fetching"
+            dl._settling = dl.id in self._running_ids
         self.progress_updated.emit()
 
         effective_config = self._effective_config_for_url(
@@ -6913,6 +7246,7 @@ class DownloadManagerCore:
         # may be a `.part` file worth continuing from, and discarding it means
         # re-fetching everything already on disk.
         if not getattr(dl, 'resume_partial', False):
+            self._keep_previous_copy(dl)
             args.append('--force-overwrites')
         rate = str(effective_config.get("RateLimit", "")).strip().upper()
         if rate and re.match(r'^\d+[KMG]?$', rate):
@@ -7014,11 +7348,22 @@ class DownloadManagerCore:
                 audio_language=audio_language,
             )
         args += build_format_sort_args(effective_config)
+        on_youtube = self._dependencies['is_youtube_url'](dl.url)
+        retry_changes = retry_adjustments(
+            dl.auto_retry_code, dl.auto_attempts, youtube=on_youtube,
+        )
+        if RETRY_PREFER_HLS in retry_changes:
+            # The later --format-sort wins. Resolution still comes first, so
+            # this changes how the video is served and not how sharp it is.
+            args += ['--format-sort', 'res,proto:m3u8']
 
         # yt-dlp is spawned with --no-plugin-dirs. The extractor builder must
         # therefore always use the plugin-free token-exempt client chain; a
         # local process on the old bgutil port cannot change this argv.
-        args += self._dependencies['build_youtube_extractor_args'](dl.url)
+        extractor_args = self._dependencies['build_youtube_extractor_args'](dl.url)
+        if RETRY_DEFAULT_CLIENTS in retry_changes:
+            extractor_args = without_player_client(extractor_args)
+        args += extractor_args
         runtime = self._dependencies['probe_javascript_runtime'](
             configured_runtime=effective_config.get('JavaScriptRuntime', 'auto')
         )
@@ -7030,11 +7375,22 @@ class DownloadManagerCore:
         # change the argv: the user configured a target, or this site asks for
         # one. Every other download pays nothing for the site registry.
         wants_site_target = bool(site_impersonate_target(dl.url))
+        imitate_after_refusal = (
+            RETRY_IMPERSONATE in retry_changes
+            and not configured_target and not wants_site_target
+        )
         available_targets = (
             self._dependencies['probe_impersonate_targets']()
-            if configured_target or wants_site_target else []
+            if configured_target or wants_site_target or imitate_after_refusal
+            else []
         )
         args += build_impersonate_args(effective_config, available_targets)
+        if imitate_after_refusal:
+            # The site refused a plain request, and looking like a browser is
+            # the usual way past that.
+            target = select_impersonate_target('chrome', available_targets)
+            if target:
+                args += ['--impersonate', target]
         args += build_site_default_args(
             dl.url,
             configured_target=configured_target,
@@ -7194,6 +7550,12 @@ class DownloadManagerCore:
                     # warning plus leftover 360p also exits 0 (yt-dlp#12482)
                     # and must not look like a successful full-quality run.
                     self._apply_zero_exit_outcome(dl)
+                elif (delivery := self._judge_delivered_file(dl)) == 'whole':
+                    self._apply_zero_exit_outcome(dl)
+                elif delivery == 'incomplete':
+                    dl.status = "failed"
+                    dl.step = "failed"
+                    apply_download_failure_classification(dl, 'incomplete-media')
                 else:
                     dl.status = "failed"
                     dl.step = "failed"
@@ -7384,6 +7746,11 @@ class DownloadManagerCore:
                             )
                         elif proc.returncode == 0:
                             self._apply_zero_exit_outcome(dl)
+                        elif (delivery := self._judge_delivered_file(dl)) == 'whole':
+                            self._apply_zero_exit_outcome(dl)
+                        elif delivery == 'incomplete':
+                            dl.status = "failed"
+                            apply_download_failure_classification(dl, 'incomplete-media')
                         else:
                             dl.status = "failed"
                             if last_error:
@@ -7445,12 +7812,36 @@ class DownloadManagerCore:
                             f'Download {dl.id}: NFO sidecar generation failed: '
                             f'{_redact_download_secrets(error, dl)}'
                         )
-                self._run_local_subtitles(dl, effective_config)
+                try:
+                    self._run_local_subtitles(dl, effective_config)
+                except Exception as error:  # noqa: BLE001
+                    # The media is finished and saved. Local subtitles can be
+                    # retried on their own, so they never undo it.
+                    if dl.status != 'cancelled':
+                        dl.status = 'complete'
+                        self._mark_transcription_failure(
+                            dl,
+                            'transcription-failed',
+                            'Unexpected local subtitle error. Check Astra Downloader logs.',
+                        )
+                    self._dependencies['write_persistent_log'](
+                        f'Local subtitles for {dl.id} failed: '
+                        f'{_redact_download_secrets(error, dl)}'
+                    )
 
-        except FileNotFoundError:
+        except OSError as error:
             if dl.status != "cancelled":
                 dl.status = "failed"
-                dl.error = "yt-dlp not found. Run setup first."
+                if dl.process is None:
+                    # yt-dlp never started: it's missing, blocked or damaged.
+                    apply_download_failure_classification(dl, 'ytdlp-unusable')
+                elif isinstance(error, FileNotFoundError):
+                    apply_download_failure_classification(dl, 'ffmpeg-missing-or-stale')
+                else:
+                    dl.error = "Unexpected download error. Check Astra Downloader logs for details."
+                self._dependencies['write_persistent_log'](
+                    f"Download {dl.id} failed: {_redact_download_secrets(error, dl)}"
+                )
         except NativeSourceError as error:
             if dl.status != "cancelled":
                 dl.status = "failed"
@@ -7519,7 +7910,10 @@ class DownloadManagerCore:
             self._record_host_backoff(
                 dl.url, parse_retry_after_seconds(last_lines)
             )
-
+        if dl.status == 'failed':
+            self._log_failure_tail(dl, last_lines)
+        if self._queue_automatic_retry(dl):
+            return
         self._record_terminal_download(dl)
 
     def pause_intake(self):
@@ -7594,6 +7988,7 @@ class DownloadManagerCore:
             dl.error_advice = ''
             dl.error_action = ''
             dl.resume_partial = True
+            dl.clear_automatic_retry()
             # Its own entry point into another run of yt-dlp. retry() parks a
             # needs-auth download and returns; this is what starts it.
             self._clear_run_flags(dl)
@@ -7719,6 +8114,7 @@ class DownloadManagerCore:
                 "Cancel a pending item or wait for a running download to finish, then retry."
             )
         previous = snapshot_download_fields(dl, RETRY_ROLLBACK_FIELDS)
+        dl.clear_automatic_retry()
         if subtitle_retry:
             try:
                 media_path = Path(dl.filename).resolve(strict=True)
@@ -7851,6 +8247,11 @@ class DownloadManagerCore:
             dl.status = "cancelled"
             dl.error = "Cancelled by user."
             dl._cookies = None
+            dl._retry_cookies = None
+            if dl.retry_at is not None:
+                dl.retry_at = None
+                dl._credentials = None
+                dl._video_password = ""
             if dl.cookies_file and dl.process is None:
                 try:
                     Path(dl.cookies_file).unlink(missing_ok=True)
@@ -7902,6 +8303,7 @@ class DownloadManagerCore:
                 dl.status = "cancelled"
                 dl.error = "Cancelled (app shutdown)."
                 dl._cookies = None
+                dl._retry_cookies = None
                 dl.mark_terminal()
                 proc = dl.process
                 if proc is None and dl.id not in self._running_ids:
@@ -7939,6 +8341,17 @@ class DownloadManagerCore:
             process_activity = queued_activity + 1
         return max(queued_activity, process_activity)
 
+    def waiting_retry_count(self):
+        """Downloads between a failed attempt and the automatic one after it.
+
+        A restart would hand these back paused, so an app update waits for
+        them the way it waits for a running download.
+        """
+        with self._lock:
+            return sum(
+                1 for dl in self.downloads.values() if dl.is_waiting_to_retry()
+            )
+
     def _release_ytdlp_activity(self, process):
         """Drop a registry reservation once a yt-dlp call has ended."""
         release = self._dependencies.get('release_ytdlp_activity')
@@ -7968,7 +8381,12 @@ class DownloadManagerCore:
         if hook is None:
             return
         try:
-            hook(self.config, self.active_count)
+            if reason == 'after-failure':
+                # A site change is often already fixed upstream, so this one
+                # doesn't wait for the ordinary interval.
+                hook(self.config, self.active_count, after_failure=True)
+            else:
+                hook(self.config, self.active_count)
         except Exception as exc:  # noqa: BLE001
             try:
                 self._dependencies['write_persistent_log'](
@@ -8507,6 +8925,7 @@ class DownloadManagerCore:
         The legacy destination sweep stays in place for intermediates created
         by older versions of the app.
         """
+        self._settle_previous_copy(dl)
         if self.config.get("KeepIntermediateFiles", False):
             return
         staging = self._download_intermediate_dir(dl)
@@ -8679,6 +9098,10 @@ class DownloadManagerCore:
                 return True, None
             return False, 'FFmpeg is still missing. Refresh it from Settings, then retry.'
         if requirement == 'impersonate':
+            if self._dependencies['is_youtube_url'](dl.url):
+                # YouTube refuses single media links now and then. A new
+                # attempt gets new ones, with nothing to set up first.
+                return True, None
             effective_config = self._effective_config_for_url(
                 dl.url, getattr(dl, 'profile_name', None)
             )

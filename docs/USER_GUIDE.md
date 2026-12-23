@@ -18,11 +18,31 @@ For a clip, set start and end timestamps. **From link** reads a supported timest
 
 The queue is saved locally so pending work can survive a restart. Pause intake to stop accepting more work, retry a failed job, or cancel a running download. The error card includes recovery guidance where the failure is recognized.
 
+A download that fails for a passing reason goes back in the queue by itself. The row says **Trying again** and counts down to the next attempt. A refused YouTube video gets three more attempts over about two minutes. A lost connection gets four, spread over about 20 minutes. Cancel works while it waits. Private or removed videos, full disks and missing sign-ins fail right away.
+
+If you download a video again, the old file stays safe until the new one is saved. You may see it briefly in the folder with "(previous copy)" in its name.
+
 A playlist can be limited by item count, upload date or duration. If an entry is private or unavailable, that doesn't necessarily explain a different entry's failure.
 
 History searches titles, filenames and URLs. **More filters** reveals the format and date filters. Their values remain active when collapsed. Settings controls its retention cap. Subscription archive entries appear alongside ordinary downloads without duplicating the same URL.
 
 By default, each download uses its own staging folder. Finished output is moved to the destination; partial and merge files stay out of the media folder. The diagnostic option to keep intermediates beside output is available in Settings. Known file sizes are checked against free space before a job is queued, but unknown sizes can still run out of room later.
+
+## Automatic repair
+
+The installed app checks itself 45 seconds after it starts and then every six hours. Each check does the following:
+
+- Runs yt-dlp, FFmpeg and ffprobe. A missing or broken one is replaced with the last working copy, or with a new download that has to match its published SHA-256.
+- Replaces FFmpeg when it's older than 30 days and nothing is downloading. A version you pinned stays put.
+- Installs a JavaScript runtime if yt-dlp needs one and none works.
+- Restores the browser registration that extensions use to find Astra. Portable copies skip this step.
+- Looks for a yt-dlp update, if automatic updates are on.
+
+A failed check runs again after 15 minutes. The server log says what was fixed. It's under **More options** on the Browser extension page. The same repair also runs when a download fails in a way that points to a broken tool.
+
+Every 15 seconds the app also makes sure its local server is still up, and starts it again if it stopped. A server you stopped yourself stays stopped.
+
+Some problems still need you. Astra can't sign in to a site for you, free up disk space or reach a site that's down. If antivirus software keeps deleting yt-dlp.exe or ffmpeg.exe, allow the Astra Downloader folder in that program. The log names the file each time.
 
 ## Find a setting
 

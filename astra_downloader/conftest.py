@@ -184,6 +184,7 @@ if not os.environ.get("ASTRA_DOWNLOADER_ALLOW_ONSCREEN"):
 # Module globals the suite redirects, and the subdirectory each one takes
 # under the temporary install.
 _REDIRECTED_INSTALL_PATHS = (
+    ("FFPROBE_PATH", ("ffprobe.exe",)),
     ("DENO_DIR", ("deno",)),
     ("DENO_PATH", ("deno", "deno.exe")),
     ("QUICKJS_DIR", ("quickjs",)),

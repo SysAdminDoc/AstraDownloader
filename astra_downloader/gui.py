@@ -388,6 +388,7 @@ _REQUIRED_SETUP_DEPENDENCIES = frozenset({
     'DEFAULT_CONFIG',
     'check_download_disk_space',
     'FFMPEG_PATH',
+    'FFPROBE_PATH',
     'FFMPEG_SHA256_ASSET',
     'FFMPEG_SHA256_URL',
     'FFMPEG_URL',
@@ -423,6 +424,12 @@ _REQUIRED_SETUP_DEPENDENCIES = frozenset({
     'write_persistent_log',
     'ytdlp_needs_external_runtime',
 })
+
+
+# How often the window checks that the local server still answers, and how
+# long it waits before each new attempt after one failed.
+SERVER_WATCH_INTERVAL_MS = 15_000
+SERVER_RETRY_DELAYS_SECONDS = (10, 30, 120, 300)
 
 
 class SetupWorkerCore(QThread):
@@ -567,6 +574,115 @@ class SetupWorkerCore(QThread):
                 # reason: failed staging cleanup may race with antivirus
                 pass
 
+    def _install_ytdlp(self):
+        """Download the current yt-dlp and put it in place once it verifies."""
+        self.log.emit("Downloading yt-dlp...")
+        self.progress.emit(10)
+        self._download_verified_binary(
+            self._value('YTDLP_URL'), self._value('YTDLP_PATH'),
+            self._value('YTDLP_SHA256_URL'),
+            asset_name=self._value('YTDLP_SHA256_ASSET'), label="yt-dlp",
+            timeout=60, chunk_size=65536,
+            progress_cb=self._ranged_progress_cb(10, 28),
+        )
+        self.log.emit("  Done")
+
+    def _fetch_ffmpeg_archive(self, destination):
+        """Download the FFmpeg archive, inside the size limit, and verify it."""
+        limit = self._value('HELPER_DOWNLOAD_MAX_BYTES')
+        progress_cb = self._ranged_progress_cb(35, 55)
+        with self._dependencies['http_get'](
+            self._value('FFMPEG_URL'), stream=True, timeout=120
+        ) as r:
+            r.raise_for_status()
+            total = None
+            try:
+                total = int(r.headers.get('content-length', '') or 0) or None
+            except (TypeError, ValueError):
+                total = None
+            # Audit fix: same byte ceiling as self._dependencies['download_file_atomic'] —
+            # a misbehaving CDN must not fill the disk before the
+            # SHA-256 sidecar check. Breach raises; the caller removes the
+            # partial archive.
+            if total and total > limit:
+                raise RuntimeError(
+                    f"ffmpeg archive too large: server advertises {total} "
+                    f"bytes (limit {limit})"
+                )
+            downloaded = 0
+            last_cb = 0.0
+            with open(destination, 'wb') as data:
+                for chunk in r.iter_content(65536):
+                    if chunk:
+                        data.write(chunk)
+                        downloaded += len(chunk)
+                        if downloaded > limit:
+                            raise RuntimeError(
+                                f"ffmpeg archive exceeded the "
+                                f"{limit} byte limit; aborted"
+                            )
+                        now = time.monotonic()
+                        if now - last_cb > 0.1:
+                            last_cb = now
+                            progress_cb(downloaded, total)
+                data.flush()
+                os.fsync(data.fileno())
+        if destination.stat().st_size <= 0:
+            raise RuntimeError("Downloaded ffmpeg archive was empty")
+        # Verify the zip before we crack it open.
+        self._verify_required_checksum(
+            destination, self._value('FFMPEG_SHA256_URL'),
+            asset_name=self._value('FFMPEG_SHA256_ASSET'), label="ffmpeg",
+        )
+
+    def _install_ffmpeg(self, ffprobe_only=False):
+        """Install ffmpeg and ffprobe from one verified archive.
+
+        ``ffprobe_only`` leaves a working ffmpeg alone, a pinned one included.
+        """
+        self.log.emit("Downloading ffmpeg (this may take a moment)...")
+        limit = self._value('HELPER_DOWNLOAD_MAX_BYTES')
+        space_failure = self._dependencies['check_download_disk_space'](
+            self._value('INSTALL_DIR'), limit, reserve_bytes=0,
+        )
+        if space_failure:
+            raise RuntimeError(space_failure.get(
+                'error', 'Not enough free disk space for ffmpeg.'
+            ))
+        self.progress.emit(35)
+        tmp_zip = self._value('INSTALL_DIR') / f".ffmpeg.{uuid.uuid4().hex}.zip"
+        try:
+            self._fetch_ffmpeg_archive(tmp_zip)
+            self.progress.emit(56)
+            if not ffprobe_only:
+                # Keep the copy about to be overwritten, or a rollback
+                # after a bad refresh has nothing to return to.
+                self._dependencies['retain_managed_binary_rollback']('ffmpeg')
+                self._dependencies['extract_archive_executable_atomic'](
+                    tmp_zip, self._value('FFMPEG_PATH'), 'ffmpeg.exe',
+                    max_bytes=limit,
+                )
+            try:
+                self._dependencies['extract_archive_executable_atomic'](
+                    tmp_zip, self._value('FFPROBE_PATH'), 'ffprobe.exe',
+                    max_bytes=limit,
+                )
+            except Exception as error:  # noqa: BLE001
+                # Downloads work without ffprobe, so it never fails a setup
+                # that has just put a good ffmpeg in place.
+                if ffprobe_only:
+                    raise
+                self._dependencies['write_persistent_log'](
+                    f"ffprobe was not installed: {error}"
+                )
+            self.log.emit("  Done")
+        finally:
+            try:
+                tmp_zip.unlink(missing_ok=True)
+            except OSError:
+                # reason: helper archive cleanup is best-effort after verification or failure
+                pass
+
     def _provision_whisper_runtime(self):
         """Install the pinned whisper.cpp runtime, or replace a stale one.
 
@@ -644,16 +760,7 @@ class SetupWorkerCore(QThread):
             ytdlp_state = self._report_managed_binary(
                 self._value('YTDLP_PATH'), "yt-dlp")
             if ytdlp_state != 'ok':
-                self.log.emit("Downloading yt-dlp...")
-                self.progress.emit(10)
-                self._download_verified_binary(
-                    self._value('YTDLP_URL'), self._value('YTDLP_PATH'),
-                    self._value('YTDLP_SHA256_URL'),
-                    asset_name=self._value('YTDLP_SHA256_ASSET'), label="yt-dlp",
-                    timeout=60, chunk_size=65536,
-                    progress_cb=self._ranged_progress_cb(10, 28),
-                )
-                self.log.emit("  Done")
+                self._install_ytdlp()
             else:
                 self.log.emit("yt-dlp already installed")
             self.progress.emit(30)
@@ -662,83 +769,7 @@ class SetupWorkerCore(QThread):
             ffmpeg_state = self._report_managed_binary(
                 self._value('FFMPEG_PATH'), "ffmpeg")
             if self._ffmpeg_needs_refresh(ffmpeg_state):
-                self.log.emit("Downloading ffmpeg (this may take a moment)...")
-                space_failure = self._dependencies['check_download_disk_space'](
-                    self._value('INSTALL_DIR'),
-                    self._value('HELPER_DOWNLOAD_MAX_BYTES'),
-                    reserve_bytes=0,
-                )
-                if space_failure:
-                    raise RuntimeError(space_failure.get(
-                        'error', 'Not enough free disk space for ffmpeg.'
-                    ))
-                self.progress.emit(35)
-                tmp_zip = self._value('INSTALL_DIR') / f".ffmpeg.{uuid.uuid4().hex}.zip"
-                zip_progress_cb = self._ranged_progress_cb(35, 55)
-                try:
-                    with self._dependencies['http_get'](self._value('FFMPEG_URL'), stream=True, timeout=120) as r:
-                        r.raise_for_status()
-                        total = None
-                        try:
-                            total = int(r.headers.get('content-length', '') or 0) or None
-                        except (TypeError, ValueError):
-                            total = None
-                        # Audit fix: same byte ceiling as self._dependencies['download_file_atomic'] —
-                        # a misbehaving CDN must not fill the disk before the
-                        # SHA-256 sidecar check. Breach raises; the outer
-                        # finally removes the partial tmp_zip.
-                        if total and total > self._value('HELPER_DOWNLOAD_MAX_BYTES'):
-                            raise RuntimeError(
-                                f"ffmpeg archive too large: server advertises {total} "
-                                f"bytes (limit {self._value('HELPER_DOWNLOAD_MAX_BYTES')})"
-                            )
-                        downloaded = 0
-                        last_cb = 0.0
-                        with open(tmp_zip, 'wb') as data:
-                            for chunk in r.iter_content(65536):
-                                if chunk:
-                                    data.write(chunk)
-                                    downloaded += len(chunk)
-                                    if downloaded > self._value('HELPER_DOWNLOAD_MAX_BYTES'):
-                                        raise RuntimeError(
-                                            f"ffmpeg archive exceeded the "
-                                            f"{self._value('HELPER_DOWNLOAD_MAX_BYTES')} byte limit; aborted"
-                                        )
-                                    now = time.monotonic()
-                                    if now - last_cb > 0.1:
-                                        last_cb = now
-                                        zip_progress_cb(downloaded, total)
-                            data.flush()
-                            os.fsync(data.fileno())
-                    if tmp_zip.stat().st_size <= 0:
-                        raise RuntimeError("Downloaded ffmpeg archive was empty")
-                    # Verify the zip before we crack it open.
-                    try:
-                        self._verify_required_checksum(
-                            tmp_zip, self._value('FFMPEG_SHA256_URL'),
-                            asset_name=self._value('FFMPEG_SHA256_ASSET'), label="ffmpeg",
-                        )
-                    except RuntimeError:
-                        # Verification failed — cleanup handled by finally + raise
-                        raise
-                    self.progress.emit(56)
-                    # Keep the copy about to be overwritten, or a rollback
-                    # after a bad refresh has nothing to return to.
-                    self._dependencies['retain_managed_binary_rollback']('ffmpeg')
-                    self._dependencies['extract_archive_executable_atomic'](
-                        tmp_zip,
-                        self._value('FFMPEG_PATH'),
-                        'ffmpeg.exe',
-                        max_bytes=self._value('HELPER_DOWNLOAD_MAX_BYTES'),
-                    )
-                    self.log.emit("  Done")
-                finally:
-                    try:
-                        if tmp_zip.exists():
-                            tmp_zip.unlink()
-                    except Exception:
-                        # reason: helper archive cleanup is best-effort after verification or failure
-                        pass
+                self._install_ffmpeg()
             else:
                 self.log.emit("ffmpeg already installed")
             self.progress.emit(55)
@@ -877,6 +908,11 @@ _REQUIRED_MAIN_WINDOW_DEPENDENCIES = frozenset({
     'APP_UPDATE_FIRST_CHECK_DELAY_SECONDS',
     'APP_UPDATE_CHECK_INTERVAL_SECONDS',
     'APP_UPDATE_RETRY_SECONDS',
+    'run_self_maintenance',
+    'self_maintenance_supported',
+    'TOOL_MAINTENANCE_FIRST_DELAY_SECONDS',
+    'TOOL_MAINTENANCE_INTERVAL_SECONDS',
+    'TOOL_MAINTENANCE_RETRY_SECONDS',
     'build_diagnostics_bundle',
     'check_download_disk_space',
     'clamp_int',
@@ -1697,6 +1733,7 @@ class MainWindowCore(
     tools_update_finished = Signal(dict)
     app_update_checked = Signal(dict)
     app_update_finished = Signal(dict)
+    maintenance_finished = Signal(dict)
     tools_status_text_ready = Signal(str)
     server_start_finished = Signal(object)
     site_login_finished = Signal(dict)
@@ -1987,6 +2024,28 @@ class MainWindowCore(
         self.app_update_timer.timeout.connect(self._check_app_update_in_background)
         if self._value('companion_self_update_supported'):
             self.app_update_timer.start(int(self._value('APP_UPDATE_FIRST_CHECK_DELAY_SECONDS')) * 1000)
+
+        # Self-maintenance: run every tool, replace one that is missing or
+        # won't start, refresh old ones and put the browser connection back.
+        # Installed copies only, so source runs and tests never download here.
+        self._maintenance_busy = False
+        self.maintenance_finished.connect(self._finish_maintenance)
+        self.maintenance_timer = QTimer(self)
+        self.maintenance_timer.setSingleShot(True)
+        self.maintenance_timer.timeout.connect(self._run_maintenance_in_background)
+        if self._value('self_maintenance_supported'):
+            self.maintenance_timer.start(
+                int(self._value('TOOL_MAINTENANCE_FIRST_DELAY_SECONDS')) * 1000
+            )
+
+        # The browser extension only finds this app while the local server
+        # answers, so a server that stopped on its own is started again.
+        self._server_wanted = False
+        self._server_failures = 0
+        self._server_retry_at = 0.0
+        self.server_watch_timer = QTimer(self)
+        self.server_watch_timer.timeout.connect(self._watch_server)
+        self.server_watch_timer.start(SERVER_WATCH_INTERVAL_MS)
 
         # Connect signals. yt-dlp emits a progress line per output line, each
         # of which reaches this on the GUI thread, on top of the 500 ms timer.
@@ -4716,11 +4775,39 @@ class MainWindowCore(
     # ── Server ──
     def _toggle_server(self):
         if self.server_running:
+            self._server_wanted = False
             self._stop_server()
         else:
+            self._server_failures = 0
+            self._start_server()
+
+    def _note_server_failure(self):
+        """Plan the next automatic start after one that didn't work."""
+        delays = SERVER_RETRY_DELAYS_SECONDS
+        delay = delays[min(self._server_failures, len(delays) - 1)]
+        self._server_failures += 1
+        self._server_retry_at = time.monotonic() + delay
+
+    def _watch_server(self):
+        """Bring the local server back when nobody asked it to stop."""
+        if self._setup_running or self._server_starting:
+            return
+        if self.server_running:
+            thread = self.server_thread
+            if thread is None or thread.is_alive():
+                if time.time() - (self.server_start_time or 0) > 600:
+                    self._server_failures = 0
+                return
+            self._append_log("The local server stopped on its own. Starting it again.")
+            self._stop_server()
+            self._note_server_failure()
+            self._start_server()
+            return
+        if self._server_wanted and time.monotonic() >= self._server_retry_at:
             self._start_server()
 
     def _start_server(self):
+        self._server_wanted = True
         if self.server_running or self._server_starting:
             return
         if self._setup_running:
@@ -4878,6 +4965,7 @@ class MainWindowCore(
         if not payload.get("ok"):
             message = str(payload.get("error") or "Could not start the server.")
             self._append_log(f"Server error: {message}")
+            self._note_server_failure()
             self._show_server_error(message)
             self._update_server_ui()
             return
@@ -4901,6 +4989,7 @@ class MainWindowCore(
         self.server_obj = payload.get("server")
         if self.server_obj is None:
             self._append_log("Server error: no server object was prepared.")
+            self._note_server_failure()
             self._show_server_error("No server object was prepared.")
             self._update_server_ui()
             return
@@ -5148,6 +5237,9 @@ class MainWindowCore(
     @staticmethod
     def _download_display_status(dl):
         """The status a row shows: a waiting scheduled item reads Scheduled."""
+        is_waiting = getattr(dl, "is_waiting_to_retry", None)
+        if callable(is_waiting) and is_waiting():
+            return "retrying"
         is_scheduled = getattr(dl, "is_scheduled", None)
         if callable(is_scheduled) and is_scheduled():
             return "scheduled"
@@ -5163,6 +5255,8 @@ class MainWindowCore(
                 meta_parts.append(tr("Embedding metadata"))
             elif step == 'transcribing':
                 meta_parts.append(tr("Generating subtitles"))
+            elif step == 'repairing':
+                meta_parts.append(tr("Repairing download tools"))
             meta_parts.append(f"{dl.progress:.1f}%")
         if dl.speed:
             meta_parts.append(dl.speed)
@@ -5177,7 +5271,14 @@ class MainWindowCore(
             meta_parts.append(dl.format.upper())
         if dl.quality:
             meta_parts.append(str(dl.quality))
-        if MainWindowCore._download_display_status(dl) == "scheduled":
+        display_status = MainWindowCore._download_display_status(dl)
+        if display_status == "retrying":
+            wait = format_duration(dl.retry_at - time.time())
+            meta_parts.append(
+                tr_format("That attempt didn't work. Next one in {duration}", duration=wait)
+                if wait else tr("Trying again")
+            )
+        if display_status == "scheduled":
             meta_parts.append(tr_format(
                 "Starts {time}",
                 time=datetime.fromtimestamp(dl.not_before_utc).strftime("%Y-%m-%d %H:%M"),
@@ -5192,7 +5293,7 @@ class MainWindowCore(
                 )
         if getattr(dl, "audio_language_note", ""):
             meta_parts.append(dl.audio_language_note)
-        if dl.error:
+        if dl.error and display_status != "retrying":
             meta_parts.append(dl.error)
         elif dl.filename:
             meta_parts.append(Path(dl.filename).name)
@@ -5214,7 +5315,7 @@ class MainWindowCore(
         )
         state_label = refs["state"]
         active_step = getattr(dl, "step", "")
-        status_key = active_step if dl.status == "downloading" and active_step in ("fetching", "embedding", "transcribing") else self._download_display_status(dl)
+        status_key = active_step if dl.status == "downloading" and active_step in ("fetching", "embedding", "transcribing", "repairing") else self._download_display_status(dl)
         translated_status = tr(human_status(status_key))
         state_label.setText(
             tr_format("●  {status}", status=translated_status)
@@ -7444,6 +7545,44 @@ class MainWindowCore(
         if self._value('companion_self_update_supported'):
             self.app_update_timer.start(int(seconds) * 1000)
 
+    def _run_maintenance_in_background(self):
+        """Check the tools and the browser connection off the GUI thread."""
+        if self._maintenance_busy or self._setup_running:
+            self.maintenance_timer.start(60_000)
+            return
+        self._maintenance_busy = True
+
+        def run():
+            try:
+                result = dict(self._dependencies['run_self_maintenance'](
+                    self.config, self.dl_manager.active_count,
+                ))
+            except Exception as error:  # noqa: BLE001
+                result = {'ok': False, 'error': str(error)}
+            self.maintenance_finished.emit(result)
+
+        threading.Thread(target=run, name='self-maintenance', daemon=True).start()
+
+    def _finish_maintenance(self, result):
+        self._maintenance_busy = False
+        if result.get('error'):
+            self._append_log(f"Self-check did not finish: {result['error']}")
+        changed = list(result.get('repaired') or ())
+        if changed:
+            self._append_log(f"Self-check fixed or updated: {', '.join(changed)}.")
+            self._refresh_tools_status()
+            self._start_readiness_probe()
+        failed = list(result.get('failed') or ())
+        if failed:
+            self._append_log(
+                f"Self-check could not fix {', '.join(failed)} yet; it will try again."
+            )
+        seconds = self._value(
+            'TOOL_MAINTENANCE_INTERVAL_SECONDS' if result.get('ok')
+            else 'TOOL_MAINTENANCE_RETRY_SECONDS'
+        )
+        self.maintenance_timer.start(int(seconds) * 1000)
+
     def _set_app_update_status(self, message, tone="neutral"):
         label = getattr(self, 'app_update_status', None)
         if label is not None:
@@ -7529,7 +7668,7 @@ class MainWindowCore(
                     pass
             self._schedule_app_update_check(interval)
             return
-        active = self.dl_manager.active_count()
+        active = self.dl_manager.active_count() + self.dl_manager.waiting_retry_count()
         if active:
             self._append_log(
                 f"Astra Downloader {latest} will install when the {active} active download(s) finish."
@@ -8906,13 +9045,14 @@ class MainWindowCore(
             repolish(self.status_dot)
             repolish(self.server_badge)
             self.dash_hint.setText(
-                tr("Server failed to start. Check the log for details.")
+                tr("Server failed to start. It will be tried again automatically.")
             )
-            if self.tray.isVisible():
+            # Once is enough: the retries go on without a message for each.
+            if self.tray.isVisible() and self._server_failures <= 1:
                 show_tray_message(
                     self,
                     "Astra Downloader",
-                    tr("Server failed to start. Check the log for details."),
+                    tr("Server failed to start. It will be tried again automatically."),
                     QSystemTrayIcon.MessageIcon.Warning,
                     6000,
                 )
@@ -9147,6 +9287,9 @@ class MainWindowCore(
                 )
                 self._tray_hint_shown = True
         else:
+            self._server_wanted = False
+            self.server_watch_timer.stop()
+            self.maintenance_timer.stop()
             self._stop_instance_command_listener()
             if self.server_running or self._server_starting:
                 self._stop_server()
@@ -9285,10 +9428,14 @@ class MainWindowCore(
         self.setup_status.setText(
             tr("ffmpeg refresh failed. The previous copy is still installed.")
             if ffmpeg_refresh else
-            tr("Setup failed. Check the log for details.")
+            tr("Setup didn't finish. It will be tried again automatically.")
         )
         self.setup_progress.hide()
         self._append_log(f"Setup error: {error}")
+        if not ffmpeg_refresh:
+            # Starting the server runs setup again when a tool is still missing.
+            self._server_wanted = True
+            self._note_server_failure()
 
 MainWindow = MainWindowCore
 

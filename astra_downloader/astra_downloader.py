@@ -177,6 +177,11 @@ try:
         format_redacted_command_args, DOWNLOAD_PIPELINE_STEPS,
     )
     from .native_sources import NATIVE_SOURCE_MAX_BYTES, resolve_native_source
+    from .self_repair import (
+        FFMPEG_REFRESH_DAYS, TOOL_MAINTENANCE_FIRST_DELAY_SECONDS,
+        TOOL_MAINTENANCE_INTERVAL_SECONDS, TOOL_MAINTENANCE_RETRY_SECONDS,
+        ToolMaintainer, check_delivered_media as _owned_check_delivered_media,
+    )
     from .health import (
         DENO_MIN_VERSION, DENO_SECURITY_MIN_VERSION, NODE_MIN_VERSION,
         QUICKJS_MIN_VERSION, JS_RUNTIMES,
@@ -335,6 +340,11 @@ except ImportError:  # Direct script / flat source-path compatibility.
         format_redacted_command_args, DOWNLOAD_PIPELINE_STEPS,
     )
     from native_sources import NATIVE_SOURCE_MAX_BYTES, resolve_native_source
+    from self_repair import (
+        FFMPEG_REFRESH_DAYS, TOOL_MAINTENANCE_FIRST_DELAY_SECONDS,
+        TOOL_MAINTENANCE_INTERVAL_SECONDS, TOOL_MAINTENANCE_RETRY_SECONDS,
+        ToolMaintainer, check_delivered_media as _owned_check_delivered_media,
+    )
     from health import (
         DENO_MIN_VERSION, DENO_SECURITY_MIN_VERSION, NODE_MIN_VERSION,
         QUICKJS_MIN_VERSION, JS_RUNTIMES,
@@ -581,6 +591,7 @@ LOG_PATH = INSTALL_DIR / 'server.log'
 CRASH_LOG_PATH = INSTALL_DIR / 'crash.log'
 YTDLP_PATH = INSTALL_DIR / 'yt-dlp.exe'
 FFMPEG_PATH = INSTALL_DIR / 'ffmpeg.exe'
+FFPROBE_PATH = INSTALL_DIR / 'ffprobe.exe'
 WHISPER_MODEL_NAME = 'ggml-tiny-q5_1.bin'
 WHISPER_MODEL_PATH = INSTALL_DIR / WHISPER_MODEL_NAME
 # The multilingual tiny quantized model keeps the opt-in feature practical
@@ -3117,6 +3128,9 @@ def managed_binary_inventory(config):
 # day per user.
 _YTDLP_UPDATE_INTERVAL_HOURS = 12
 _YTDLP_UPDATE_FAILURE_BACKOFF_HOURS = 1
+# A download that just failed the way a site change makes it fail doesn't
+# wait out the ordinary interval.
+_YTDLP_UPDATE_AFTER_FAILURE_HOURS = 1
 _YTDLP_UPDATE_LOCK = threading.Lock()
 _COMPANION_UPDATE_LOCK = threading.Lock()
 
@@ -3609,7 +3623,7 @@ def _run_ytdlp_self_update(config, source_tag, active_count_fn=None):
         _YTDLP_UPDATE_LOCK.release()
 
 
-def maybe_auto_update_ytdlp(config, active_count_fn=None):
+def maybe_auto_update_ytdlp(config, active_count_fn=None, after_failure=False):
     """Background-run yt-dlp -U when more than a day has passed.
 
     Fire-and-forget in a daemon thread so startup isn't blocked. The exit code
@@ -3630,6 +3644,9 @@ def maybe_auto_update_ytdlp(config, active_count_fn=None):
     holds the update back, without the failure backoff, when a download got
     there first.
 
+    ``after_failure`` shortens the interval, because the fix for a site that
+    changed is usually a yt-dlp build published since the last check.
+
     v4.47.0 NF18: the subprocess runner was extracted into
     ``_run_ytdlp_self_update`` so the on-demand ``/update-ytdlp`` endpoint
     can share the same logging + version-cache + throttle-marker semantics.
@@ -3643,7 +3660,11 @@ def maybe_auto_update_ytdlp(config, active_count_fn=None):
         # Already where the user asked it to stay. Running the updater would
         # spawn a process, stage a copy and hash it to conclude nothing.
         return
-    if not should_check_ytdlp_update(config):
+    interval_hours = (
+        _YTDLP_UPDATE_AFTER_FAILURE_HOURS if after_failure
+        else _YTDLP_UPDATE_INTERVAL_HOURS
+    )
+    if not should_check_ytdlp_update(config, interval_hours):
         return
     if active_count_fn is not None:
         try:
@@ -7287,6 +7308,8 @@ class DownloadManager(DownloadManagerCore):
                 # current between restarts — the download path, not just server
                 # startup, now opens the update window.
                 'maybe_auto_update_ytdlp': lambda *args, **kwargs: maybe_auto_update_ytdlp(*args, **kwargs),
+                'repair_tools': lambda reason: repair_download_tools(config, reason),
+                'check_delivered_media': lambda *args, **kwargs: check_delivered_media(*args, **kwargs),
                 'normalize_output_dir': lambda *args, **kwargs: normalize_output_dir(*args, **kwargs),
                 'parse_native_extension_ids': lambda *args, **kwargs: parse_native_extension_ids(*args, **kwargs),
                 'refresh_native_messaging_registration': lambda: refresh_native_messaging_registration(),
@@ -7515,6 +7538,7 @@ class SetupWorker(SetupWorkerCore):
             dependencies={
                 'DEFAULT_CONFIG': lambda: DEFAULT_CONFIG,
                 'FFMPEG_PATH': lambda: FFMPEG_PATH,
+                'FFPROBE_PATH': lambda: FFPROBE_PATH,
                 'FFMPEG_SHA256_ASSET': lambda: FFMPEG_SHA256_ASSET,
                 'FFMPEG_SHA256_URL': lambda: FFMPEG_SHA256_URL,
                 'FFMPEG_URL': lambda: FFMPEG_URL,
@@ -7569,6 +7593,177 @@ class SetupWorker(SetupWorkerCore):
 
 
 # ══════════════════════════════════════════════════════════════
+# SELF-REPAIR
+# ══════════════════════════════════════════════════════════════
+TOOL_START_TIMEOUT_SECONDS = 60
+_tool_maintainer = None
+_tool_maintainer_lock = threading.Lock()
+
+
+def check_delivered_media(path, expected_seconds=0):
+    """Whether a file yt-dlp saved while reporting an error is complete."""
+    return _owned_check_delivered_media(
+        path, FFPROBE_PATH, expected_seconds=expected_seconds,
+        runner=subprocess.run, creationflags=CREATE_NO_WINDOW,
+    )
+
+
+def _start_managed_tool(args):
+    result = subprocess.run(
+        args, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+        encoding='utf-8', errors='replace',
+        timeout=TOOL_START_TIMEOUT_SECONDS, creationflags=CREATE_NO_WINDOW,
+    )
+    return result.returncode, result.stdout or result.stderr
+
+
+def _reinstall_ytdlp():
+    # The updater swaps the same file, so the two take turns.
+    if not _YTDLP_UPDATE_LOCK.acquire(timeout=120):
+        raise RuntimeError('a yt-dlp update is still running')
+    try:
+        SetupWorker()._install_ytdlp()
+    finally:
+        _YTDLP_UPDATE_LOCK.release()
+
+
+def _managed_tool_changed(name):
+    """Forget what was read from the copy that was just replaced."""
+    if name == 'yt-dlp':
+        _ytdlp_version_probe.reset()
+        _impersonate_targets_probe.reset()
+        _extractor_list_probe.reset()
+    elif name == 'ffmpeg':
+        _ffmpeg_version_probe.reset()
+        reset_ffmpeg_capabilities_cache()
+
+
+def tool_maintainer():
+    """The one maintainer every caller shares, so repairs never overlap."""
+    global _tool_maintainer
+    with _tool_maintainer_lock:
+        if _tool_maintainer is None:
+            _tool_maintainer = ToolMaintainer({
+                'tool_paths': lambda: {
+                    'yt-dlp': YTDLP_PATH, 'ffmpeg': FFMPEG_PATH,
+                    'ffprobe': FFPROBE_PATH,
+                },
+                'run_tool': lambda args: _start_managed_tool(args),
+                'rollback_path': lambda name: managed_binary_rollback_path(name),
+                'copy_verified': lambda *args: atomic_copy_verified(*args),
+                'install_ytdlp': lambda: _reinstall_ytdlp(),
+                'install_ffmpeg': lambda **kwargs: SetupWorker()._install_ffmpeg(**kwargs),
+                'tool_changed': lambda name: _managed_tool_changed(name),
+                'log': lambda message: write_persistent_log(message),
+            })
+        return _tool_maintainer
+
+
+def self_maintenance_supported():
+    """Installed copies look after their own tools; a source run never does."""
+    return is_frozen_app() and '--visual-smoke' not in sys.argv
+
+
+def ensure_javascript_runtime(config):
+    """Install a JavaScript runtime when yt-dlp needs one and none works.
+
+    Returns 'ready', 'repaired' or 'failed'.
+    """
+    if not ytdlp_needs_external_runtime(get_ytdlp_version() or ''):
+        return 'ready'
+    choice = str(config.get('JavaScriptRuntime', 'auto') or 'auto')
+    if probe_javascript_runtime(force=True, configured_runtime=choice).get('ejsReady'):
+        return 'ready'
+    SetupWorker(
+        config=config, configured_runtime=choice,
+    )._provision_javascript_runtime()
+    found = probe_javascript_runtime(force=True, configured_runtime=choice)
+    return 'repaired' if found.get('ejsReady') else 'failed'
+
+
+def repair_download_tools(config, reason):
+    """Put back whatever a failed download may have been missing."""
+    if not self_maintenance_supported():
+        return
+    tool_maintainer().repair(reason)
+    if str(reason).startswith(('deno-', 'js-', 'ejs-')):
+        ensure_javascript_runtime(config)
+
+
+def ffmpeg_refresh_due(config, now=None):
+    """Whether the installed ffmpeg is old enough to replace.
+
+    A pinned copy stays. One below the security floor is due at once.
+    """
+    if not managed_binary_usable(FFMPEG_PATH):
+        # Missing or damaged is a repair, which has its own path.
+        return False
+    pinned = managed_binary_pin_for(config, 'ffmpeg')
+    if pinned and pinned == get_ffmpeg_version():
+        return False
+    now = datetime.now() if now is None else now
+    installed = datetime.fromtimestamp(FFMPEG_PATH.stat().st_mtime)
+    checked = _parse_iso_like(config.get('LastFfmpegCheck', ''))
+    latest = max(installed, checked) if checked else installed
+    age_days = (now - latest).total_seconds() / 86400
+    if age_days < 1:
+        # A copy fetched today that still reads as below the floor is not
+        # fetched again on every pass.
+        return False
+    if (check_ffmpeg_capabilities() or {}).get('current') is False:
+        return True
+    return age_days > FFMPEG_REFRESH_DAYS
+
+
+def run_self_maintenance(config, active_count_fn=None):
+    """Keep every part of the app working, without anyone asking.
+
+    Runs each tool and replaces one that won't start, refreshes an old ffmpeg
+    while nothing is downloading, makes sure yt-dlp has a JavaScript runtime,
+    puts back the registration the browser extension finds this app through,
+    and asks for a yt-dlp update. One step that fails never stops the rest.
+    """
+    repaired, failed = [], []
+
+    def step(label, action):
+        try:
+            action()
+        except Exception as error:  # noqa: BLE001
+            write_persistent_log(f'Self-check: {label} did not finish: {error}')
+            failed.append(label)
+
+    def refresh_ffmpeg():
+        if not ffmpeg_refresh_due(config) or _downloads_may_be_running_ytdlp(active_count_fn):
+            return
+        if tool_maintainer().refresh_ffmpeg():
+            repaired.append('ffmpeg')
+            config.set('LastFfmpegCheck', datetime.now().strftime('%Y-%m-%d %H:%M:%S'))
+            config.save()
+
+    def repair_tools():
+        report = tool_maintainer().repair('routine check')
+        repaired.extend(name for name in report['repaired'] if name not in repaired)
+        failed.extend(report['failed'])
+
+    def check_runtime():
+        state = ensure_javascript_runtime(config)
+        if state == 'repaired':
+            repaired.append('JavaScript runtime')
+        elif state == 'failed':
+            failed.append('JavaScript runtime')
+
+    # The refresh goes first: its archive also carries ffprobe, which saves
+    # the repair after it from fetching the same file again.
+    step('ffmpeg', refresh_ffmpeg)
+    step('download tools', repair_tools)
+    step('JavaScript runtime', check_runtime)
+    if not is_portable_mode():
+        step('browser connection', ensure_system_integrations)
+    step('yt-dlp update', lambda: maybe_auto_update_ytdlp(config, active_count_fn))
+    return {'ok': not failed, 'repaired': repaired, 'failed': failed}
+
+
+# ══════════════════════════════════════════════════════════════
 # UNINSTALL
 # ══════════════════════════════════════════════════════════════
 def _portable_state_paths(root=None):
@@ -7577,7 +7772,7 @@ def _portable_state_paths(root=None):
     root_file_names = {
         Path(path).name for path in (
             CONFIG_PATH, HISTORY_PATH, DOWNLOAD_QUEUE_PATH, SUBSCRIPTIONS_PATH,
-            LOG_PATH, CRASH_LOG_PATH, YTDLP_PATH, FFMPEG_PATH, ICON_PATH,
+            LOG_PATH, CRASH_LOG_PATH, YTDLP_PATH, FFMPEG_PATH, FFPROBE_PATH, ICON_PATH,
         )
     }
     # Every Whisper model Settings offers, read from the model table. A user
@@ -7945,6 +8140,11 @@ class MainWindow(MainWindowCore):
                 'APP_UPDATE_FIRST_CHECK_DELAY_SECONDS': lambda: APP_UPDATE_FIRST_CHECK_DELAY_SECONDS,
                 'APP_UPDATE_CHECK_INTERVAL_SECONDS': lambda: APP_UPDATE_CHECK_INTERVAL_SECONDS,
                 'APP_UPDATE_RETRY_SECONDS': lambda: APP_UPDATE_RETRY_SECONDS,
+                'run_self_maintenance': lambda *args, **kwargs: run_self_maintenance(*args, **kwargs),
+                'self_maintenance_supported': lambda: self_maintenance_supported(),
+                'TOOL_MAINTENANCE_FIRST_DELAY_SECONDS': lambda: TOOL_MAINTENANCE_FIRST_DELAY_SECONDS,
+                'TOOL_MAINTENANCE_INTERVAL_SECONDS': lambda: TOOL_MAINTENANCE_INTERVAL_SECONDS,
+                'TOOL_MAINTENANCE_RETRY_SECONDS': lambda: TOOL_MAINTENANCE_RETRY_SECONDS,
                 'build_diagnostics_bundle': lambda *args, **kwargs: build_diagnostics_bundle(*args, **kwargs),
                 'check_download_disk_space': lambda *args, **kwargs: check_download_disk_space(*args, **kwargs),
                 'clamp_int': lambda *args, **kwargs: clamp_int(*args, **kwargs),

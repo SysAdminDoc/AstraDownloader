@@ -12,8 +12,26 @@ repository's git log.
 
 ## [Unreleased]
 
+### Added
+
+- Astra checks its own tools and repairs them. Shortly after it starts and every six hours, it runs yt-dlp, FFmpeg and ffprobe. One that's missing or won't start is replaced with the previous working copy, or with a fresh download checked against its published SHA-256. The same check runs in the middle of a download when a broken tool may be why it failed. FFmpeg older than 30 days is replaced with the current build while nothing is downloading, unless you pinned a version. If yt-dlp needs a JavaScript runtime and none works, Astra installs one.
+- A failed download tries again by itself when another attempt might work, up to four times depending on what went wrong. The queue shows that it's waiting and how long until the next attempt. YouTube often refuses a video once and then serves it seconds later, and those used to end as failures. A private or removed video, a full disk or a missing sign-in still fails right away, because trying again wouldn't change the answer.
+- The local server that browser extensions connect to starts again by itself if it stops or can't start. The six-hour check also puts back the registration a browser uses to find Astra. Before this, a stopped server stayed down until you started it, and the registration was only checked when the app opened.
+
+### Changed
+
+- When a site refuses a download or yt-dlp won't start, Astra looks for a newer yt-dlp if its last check was more than an hour ago. The usual wait is 12 hours.
+- If first-run setup can't finish, for example with no internet connection, it's tried again automatically.
+- An app update waits for downloads that are about to try again, the same way it waits for running ones.
+
 ### Fixed
 
+- A finished video could be reported as failed with "ffmpeg is missing" while FFmpeg was fine. YouTube had sent one empty piece of the stream, so yt-dlp reported an error even though it saved the whole video. Astra then blamed FFmpeg because of an unrelated warning about ffprobe, a companion tool it had never installed. Astra now installs ffprobe with FFmpeg and uses it to check a file like that from start to end. A complete one counts as finished. One with a gap is downloaded again.
+- Downloading a video again deleted the copy you already had before the new one was ready, so a failed second download left you with nothing. The old file comes back if the new one doesn't finish.
+- A yt-dlp.exe that was damaged or blocked gave "Unexpected download error" and stayed broken. It's named and repaired now.
+- An unexpected error while making local subtitles no longer marks the finished video as failed. The subtitles can be retried on their own.
+- A damaged subtitle runtime could be saved over its own good backup, which left nothing to go back to. Only a runtime that runs is backed up now, and if a new one can't be downloaded or won't run, the backup is restored.
+- When a download fails, server.log now keeps the last lines yt-dlp printed, with web addresses removed.
 - `crash.log` no longer reports "Windows fatal exception" for errors Windows handled itself while the app kept running, such as code 0x8001010d. A real crash still leaves its stack trace there, and it gets written in the next time Astra Downloader starts.
 
 ## [2.19.2] - 2026-12-18

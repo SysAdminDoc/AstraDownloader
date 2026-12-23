@@ -252,12 +252,13 @@ class _ImmediateThread:
 class AppUpdateFlowTests(unittest.TestCase):
     """The window's update decisions, without Qt."""
 
-    def _window(self, *, auto=True, supported=True, active=0, check=None, install=None):
+    def _window(self, *, auto=True, supported=True, active=0, retrying=0, check=None, install=None):
         gui = gui_module_for_tests()
         window = types.SimpleNamespace()
         window.config = FakeConfig({"AutoUpdateApp": auto})
         window.dl_manager = mock.Mock()
         window.dl_manager.active_count.return_value = active
+        window.dl_manager.waiting_retry_count.return_value = retrying
         window.logs = []
         window._append_log = window.logs.append
         window.statuses = []
@@ -313,6 +314,13 @@ class AppUpdateFlowTests(unittest.TestCase):
         install.assert_not_called()
         self.assertEqual(window.scheduled, [300])
         self.assertIn('2.19.0', window.statuses[-1][0])
+
+    def test_a_download_waiting_to_try_again_postpones_the_install(self):
+        install = mock.Mock()
+        window = self._window(retrying=1, install=install)
+        window._on_app_update_checked(self.available())
+        install.assert_not_called()
+        self.assertEqual(window.scheduled, [300])
 
     def test_automatic_updates_off_only_offers_it_once_per_version(self):
         install = mock.Mock()
