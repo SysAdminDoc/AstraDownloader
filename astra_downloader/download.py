@@ -56,13 +56,13 @@ except ImportError:  # Flat source-path compatibility.
 
 try:
     from .self_repair import (
-        RETRY_DEFAULT_CLIENTS, RETRY_IMPERSONATE, RETRY_PREFER_HLS,
+        RETRY_IMPERSONATE, RETRY_PREFER_HLS, RETRY_SWITCH_CLIENTS,
         TOOL_RELATED_FAILURES, UPDATE_RELATED_FAILURES,
         automatic_retry_delay, automatic_retry_limit, retry_adjustments,
     )
 except ImportError:  # Flat source-path compatibility.
     from self_repair import (
-        RETRY_DEFAULT_CLIENTS, RETRY_IMPERSONATE, RETRY_PREFER_HLS,
+        RETRY_IMPERSONATE, RETRY_PREFER_HLS, RETRY_SWITCH_CLIENTS,
         TOOL_RELATED_FAILURES, UPDATE_RELATED_FAILURES,
         automatic_retry_delay, automatic_retry_limit, retry_adjustments,
     )
@@ -2481,16 +2481,6 @@ def build_impersonate_args(config, available_targets):
     if target not in known:
         return []
     return ['--impersonate', target]
-
-
-def without_player_client(args):
-    """Drop the pinned YouTube player clients and leave yt-dlp's own choice."""
-    kept = []
-    for index in range(0, len(args), 2):
-        pair = args[index:index + 2]
-        if not str(pair[-1]).startswith('youtube:player_client='):
-            kept += pair
-    return kept
 
 
 def build_site_default_args(url, *, configured_target='', available_targets=(),
@@ -7373,17 +7363,20 @@ class DownloadManagerCore:
             # this changes how the video is served and not how sharp it is.
             args += ['--format-sort', 'res,proto:m3u8']
 
-        # yt-dlp is spawned with --no-plugin-dirs. The extractor builder must
-        # therefore always use the plugin-free token-exempt client chain; a
-        # local process on the old bgutil port cannot change this argv.
-        extractor_args = self._dependencies['build_youtube_extractor_args'](dl.url)
-        if RETRY_DEFAULT_CLIENTS in retry_changes:
-            extractor_args = without_player_client(extractor_args)
-        args += extractor_args
         runtime = self._dependencies['probe_javascript_runtime'](
             configured_runtime=effective_config.get('JavaScriptRuntime', 'auto')
         )
-        args += self._dependencies['build_javascript_runtime_args'](runtime)
+        runtime_args = self._dependencies['build_javascript_runtime_args'](runtime)
+        # yt-dlp is spawned with --no-plugin-dirs, so a local process on the
+        # old bgutil port can't change this argv. A `--cookies` here is a jar
+        # scoped to this URL's site, so on YouTube it means a signed-in run.
+        args += self._dependencies['build_youtube_extractor_args'](
+            dl.url,
+            js_runtime_ready=bool(runtime_args),
+            signed_in='--cookies' in args,
+            switch_clients=RETRY_SWITCH_CLIENTS in retry_changes,
+        )
+        args += runtime_args
         configured_target = str(
             effective_config.get('ImpersonateTarget', '') or ''
         ).strip()
@@ -8435,13 +8428,8 @@ class DownloadManagerCore:
         ytdlp = str(self._dependencies['YTDLP_PATH']())
         args = [ytdlp, '--ignore-config', '--color', 'no_color', '--no-warnings',
                 '--no-playlist', '-J', '--skip-download']
-        args += self._dependencies['build_youtube_extractor_args'](url)
-        runtime = self._dependencies['probe_javascript_runtime'](
-            configured_runtime=self.config.get('JavaScriptRuntime', 'auto')
-        )
-        args += self._dependencies['build_javascript_runtime_args'](runtime)
-        identity_args, identity_cleanup = self._build_probe_identity_args(url)
-        args += identity_args
+        client_args, identity_cleanup = self._probe_client_and_identity_args(url)
+        args += client_args
         try:
             native = self._dependencies['resolve_native_source'](url)
         except NativeSourceError as error:
@@ -8660,6 +8648,25 @@ class DownloadManagerCore:
                 f"WARNING: temporary cookie file cleanup failed: {error}"
             )
 
+    def _probe_client_and_identity_args(self, url):
+        """Return a probe's client, runtime and identity args, and the cleanup.
+
+        The clients depend on the runtime and on whether a sign-in jar was
+        attached, so they're chosen after both, the same way a download
+        chooses them.
+        """
+        runtime = self._dependencies['probe_javascript_runtime'](
+            configured_runtime=self.config.get('JavaScriptRuntime', 'auto')
+        )
+        runtime_args = self._dependencies['build_javascript_runtime_args'](runtime)
+        identity_args, identity_cleanup = self._build_probe_identity_args(url)
+        args = list(self._dependencies['build_youtube_extractor_args'](
+            url,
+            js_runtime_ready=bool(runtime_args),
+            signed_in='--cookies' in identity_args,
+        ))
+        return [*args, *runtime_args, *identity_args], identity_cleanup
+
     def _build_probe_identity_args(self, url):
         """Build the auth, proxy and browser-fingerprint args for a probe.
 
@@ -8752,13 +8759,8 @@ class DownloadManagerCore:
             '--flat-playlist', '--dump-single-json', '--skip-download',
             '--playlist-end', str(PLAYLIST_PREVIEW_LIMIT + 1),
         ]
-        args += self._dependencies['build_youtube_extractor_args'](url)
-        runtime = self._dependencies['probe_javascript_runtime'](
-            configured_runtime=self.config.get('JavaScriptRuntime', 'auto')
-        )
-        args += self._dependencies['build_javascript_runtime_args'](runtime)
-        identity_args, identity_cleanup = self._build_probe_identity_args(url)
-        args += identity_args
+        client_args, identity_cleanup = self._probe_client_and_identity_args(url)
+        args += client_args
         args.append(url)
         try:
             proc = self._dependencies['spawn_ytdlp'](

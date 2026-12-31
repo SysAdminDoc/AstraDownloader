@@ -3057,7 +3057,8 @@ class MainWindowCore(
             self._set_readiness(
                 "provider", "Fallback", "neutral",
                 "Plugin-based proof-of-origin providers are disabled. Downloads "
-                "use the verified token-exempt YouTube client chain.",
+                "use the YouTube clients yt-dlp picks, or a verified token-exempt "
+                "set when no JavaScript runtime is ready.",
             )
 
 

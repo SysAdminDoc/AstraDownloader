@@ -1175,8 +1175,8 @@
       <translation>Fallback</translation>
     </message>
     <message>
-      <source>Plugin-based proof-of-origin providers are disabled. Downloads use the verified token-exempt YouTube client chain.</source>
-      <translation>Pluginbasierte Proof-of-Origin-Anbieter sind deaktiviert. Downloads verwenden die verifizierte tokenfreie YouTube-Clientkette.</translation>
+      <source>Plugin-based proof-of-origin providers are disabled. Downloads use the YouTube clients yt-dlp picks, or a verified token-exempt set when no JavaScript runtime is ready.</source>
+      <translation>Pluginbasierte Proof-of-Origin-Anbieter sind deaktiviert. Downloads verwenden die YouTube-Clients, die yt-dlp auswählt, oder eine verifizierte tokenfreie Auswahl, wenn keine JavaScript-Laufzeit bereit ist.</translation>
     </message>
     <message>
       <source>Automatic matching is on; no profile matches this link.</source>

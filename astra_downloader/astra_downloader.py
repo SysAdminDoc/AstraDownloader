@@ -965,17 +965,23 @@ def probe_subscription_uploads(
         # and "the source has 500 and we saw 50" the same observation.
         '--playlist-end', str(SUBSCRIPTION_PROBE_LIMIT + 1),
     ]
-    args += build_youtube_extractor_args(normalized)
-    args += build_javascript_runtime_args(
+    runtime_args = build_javascript_runtime_args(
         probe_javascript_runtime(configured_runtime=configured_runtime)
     )
+    identity_args = []
     identity_cleanup = None
     if identity_builder is not None:
         try:
             identity_args, identity_cleanup = identity_builder(normalized)
-            args += identity_args
         except Exception as exc:  # noqa: BLE001
             return [], f"Could not prepare the subscription identity: {exc}"
+    args += build_youtube_extractor_args(
+        normalized,
+        js_runtime_ready=bool(runtime_args),
+        signed_in='--cookies' in identity_args,
+    )
+    args += runtime_args
+    args += list(identity_args)
     args.append(normalized)
     try:
         proc = spawn_ytdlp(

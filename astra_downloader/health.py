@@ -1222,16 +1222,30 @@ def build_javascript_runtime_args(readiness):
     return ['--no-js-runtimes', '--js-runtimes', f'{runtime}:{path}']
 
 
+# The client chain this plugin-free build verified as token-exempt: bare `web`
+# is SABR-only without a GVS token, and yt-dlp 2026.08.19 dropped android_vr
+# (client 1.65.10 403s every format).
+YOUTUBE_FALLBACK_PLAYER_CLIENTS = 'visionos,tv,web_embedded'
+
+
 def build_youtube_extractor_args(url, po_token_provider=None,
-                                 default_provider_port=None):
+                                 default_provider_port=None, *,
+                                 js_runtime_ready=False, signed_in=False,
+                                 switch_clients=False):
     """Build the plugin-free YouTube extractor arguments.
 
     The companion deliberately runs yt-dlp with ``--no-plugin-dirs``. Keep
     that security boundary honest by never emitting the bgutil plugin
     namespace, even when a stale process happens to answer on its port. The
-    token-exempt client chain is therefore deterministic for downloads,
-    format probes, and playlist probes alike. The provider parameters remain
-    accepted for source compatibility with older callers.
+    provider parameters remain accepted for source compatibility with older
+    callers.
+
+    yt-dlp tunes its YouTube clients in every release and picks a signed-in
+    set on purpose when cookies are attached, so the pinned chain is passed
+    only when no JavaScript runtime is ready (yt-dlp's own choice then can't
+    answer YouTube's challenges) and never for a signed-in attempt.
+    ``switch_clients`` is a retry's change: it flips the choice the attempt
+    before made, so a retry never repeats the clients that just failed.
     """
     if not is_youtube_url(url):
         return []
@@ -1240,15 +1254,16 @@ def build_youtube_extractor_args(url, po_token_provider=None,
         '--extractor-args', 'youtube:skip=translated_subs',
         '--extractor-args', 'youtube-ejs:jitless=true',
     ]
-    # The default web/mweb clients need GVS proof-of-origin tokens and
-    # otherwise return SABR-only formats or HTTP 403. Use only the client
-    # chain this plugin-free build has verified as token-exempt: bare `web` is
-    # SABR-only without a GVS token. yt-dlp 2026.08.19 dropped android_vr
-    # (client 1.65.10 403s every format), so it is not in this chain.
-    args += [
-        '--extractor-args',
-        'youtube:player_client=visionos,tv,web_embedded',
-    ]
+    if signed_in:
+        return args
+    pin = not js_runtime_ready
+    if switch_clients:
+        pin = not pin
+    if pin:
+        args += [
+            '--extractor-args',
+            f'youtube:player_client={YOUTUBE_FALLBACK_PLAYER_CLIENTS}',
+        ]
     return args
 
 

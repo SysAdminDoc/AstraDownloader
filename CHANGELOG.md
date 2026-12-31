@@ -18,6 +18,10 @@ repository's git log.
 - A fresh install opens on a short privacy page before anything is copied. It says what Astra contacts on its own and has two switches, one for the app update check and one for automatic yt-dlp updates. Closing the window there cancels setup.
 - Silent installs take `--no-update-check` and `--no-ytdlp-updates` after `--install`. Both are saved before Astra starts for the first time.
 
+### Changed
+
+- YouTube downloads let yt-dlp pick its own clients on the first try, as long as a JavaScript runtime is ready. Astra used to force one fixed set, which threw away the choice each yt-dlp release tunes. With YouTube cookies attached Astra never overrides yt-dlp, because yt-dlp picks a signed-in set on purpose. The fixed set is still used when no runtime works, and a retry switches to the other choice so it never repeats what just failed.
+
 ### Fixed
 
 - When local subtitles were skipped because the disk was full, the advice said to free space on the download folder's drive and download again. The audio is staged on the drive Astra is installed on, so the advice now names that drive, and **Retry subtitles** is all it takes once there's room.

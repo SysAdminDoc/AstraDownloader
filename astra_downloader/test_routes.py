@@ -3425,6 +3425,26 @@ class PoTokenProviderTests(unittest.TestCase):
                     a.startswith('youtubepot-bgutilhttp:') for a in args
                 ))
 
+    def test_youtube_clients_are_pinned_only_without_a_runtime_and_never_signed_in(self):
+        url = "https://www.youtube.com/watch?v=abc"
+        chain = 'youtube:player_client=visionos,tv,web_embedded'
+
+        def clients(**kwargs):
+            args = ad.build_youtube_extractor_args(url, **kwargs)
+            return [arg for arg in args if arg.startswith('youtube:player_client=')]
+
+        self.assertEqual(clients(js_runtime_ready=True), [])
+        self.assertEqual(clients(js_runtime_ready=True, switch_clients=True), [chain])
+        self.assertEqual(clients(js_runtime_ready=False), [chain])
+        self.assertEqual(clients(js_runtime_ready=False, switch_clients=True), [])
+        for ready in (True, False):
+            for switch in (True, False):
+                with self.subTest(ready=ready, switch=switch):
+                    self.assertEqual(clients(
+                        js_runtime_ready=ready, signed_in=True,
+                        switch_clients=switch,
+                    ), [])
+
     def test_build_youtube_extractor_args_ignores_a_reachable_provider(self):
         args = ad.build_youtube_extractor_args(
             "https://www.youtube.com/watch?v=abc",

@@ -1193,8 +1193,8 @@ CATALOGS = {
             "Downloads verwenden den Webclient mit Proof-of-Origin-Tokens.",
         "Fallback":
             "Fallback",
-        "Plugin-based proof-of-origin providers are disabled. Downloads use the verified token-exempt YouTube client chain.":
-            "Pluginbasierte Proof-of-Origin-Anbieter sind deaktiviert. Downloads verwenden die verifizierte tokenfreie YouTube-Clientkette.",
+        "Plugin-based proof-of-origin providers are disabled. Downloads use the YouTube clients yt-dlp picks, or a verified token-exempt set when no JavaScript runtime is ready.":
+            "Pluginbasierte Proof-of-Origin-Anbieter sind deaktiviert. Downloads verwenden die YouTube-Clients, die yt-dlp auswählt, oder eine verifizierte tokenfreie Auswahl, wenn keine JavaScript-Laufzeit bereit ist.",
         "Run a bounded metadata-only sign-in test.":
             "Begrenzten Metadaten-Test der Anmeldung ausführen.",
         "Test passed":

@@ -75,7 +75,7 @@ _PERMANENT_FAILURE_MARKERS = (
     'live event has ended', 'no such option',
 )
 
-RETRY_DEFAULT_CLIENTS = 'default-clients'
+RETRY_SWITCH_CLIENTS = 'switch-clients'
 RETRY_PREFER_HLS = 'prefer-hls'
 RETRY_IMPERSONATE = 'impersonate'
 
@@ -110,7 +110,7 @@ def retry_adjustments(error_code, attempt, *, youtube):
             'sabr-limited', 'po-token-required', 'po-provider-stale',
             'drm-protected',
         ):
-            changes.add(RETRY_DEFAULT_CLIENTS)
+            changes.add(RETRY_SWITCH_CLIENTS)
         if attempt >= 3 and error_code == 'blocked-by-site':
             changes.add(RETRY_PREFER_HLS)
     elif error_code == 'blocked-by-site':

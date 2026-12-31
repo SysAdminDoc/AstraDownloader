@@ -24,7 +24,7 @@ except ImportError:  # Flat source-path compatibility.
 download_module = importlib.import_module("download")
 
 YOUTUBE = "https://www.youtube.com/watch?v=dQw4w9WgXcQ"
-CLIENT_ARGS = ["--extractor-args", "youtube:player_client=tv,web_embedded"]
+CLIENT_ARGS = ["--extractor-args", "youtube:player_client=visionos,tv,web_embedded"]
 REFUSED = "ERROR: unable to download video data: HTTP Error 403: Forbidden"
 # What yt-dlp printed for a video that was saved whole and still reported as
 # "ffmpeg is missing": one empty segment, then a harmless metadata warning.
@@ -108,7 +108,7 @@ class AutomaticRetryTests(unittest.TestCase):
         # The number of attempts is the behavior; the waiting is not.
         self.enterContext(automatic_retries(delay=0))
 
-    def manager(self, runs, **config):
+    def manager(self, runs, runtime_args=(), **config):
         manager = ad.DownloadManager(FakeConfig({
             "DownloadPath": str(self.folder),
             "AudioDownloadPath": str(self.folder), **config,
@@ -128,8 +128,10 @@ class AutomaticRetryTests(unittest.TestCase):
             "probe_po_token_provider": lambda *_a, **_k: None,
             "probe_javascript_runtime": lambda **_kwargs: {},
             "probe_impersonate_targets": lambda *_a, **_k: [],
-            "build_javascript_runtime_args": lambda *_a, **_k: [],
-            "build_youtube_extractor_args": lambda *_a, **_k: list(CLIENT_ARGS),
+            "build_javascript_runtime_args": lambda *_a, **_k: list(runtime_args),
+            # The real builder: which clients an attempt gets now depends on
+            # the runtime, the sign-in and the retry, all decided in there.
+            "build_youtube_extractor_args": ad.build_youtube_extractor_args,
             "check_download_disk_space": lambda *_a, **_k: None,
             "write_persistent_log": lambda _message: None,
             "repair_tools": self.repairs.append,
@@ -212,6 +214,21 @@ class AutomaticRetryTests(unittest.TestCase):
             ["res,proto:m3u8" in args for args in self.spawned],
             [False, False, False, True],
         )
+
+    def test_with_a_runtime_yt_dlp_picks_the_clients_until_a_retry_switches(self):
+        clip = self.folder / "clip.mp4"
+        manager = self.manager([
+            FakeRun([REFUSED], 1), FakeRun([REFUSED], 1), FakeRun([REFUSED], 1),
+            lambda: FakeRun([], 0, clip, b"whole"),
+        ], runtime_args=["--no-js-runtimes", "--js-runtimes", "deno:C:/deno.exe"])
+        dl = self.enqueue(manager)
+        self.settle(manager, dl)
+        self.assertEqual(dl.status, "complete")
+        clients = [
+            [arg for arg in args if arg.startswith("youtube:player_client=")]
+            for args in self.spawned
+        ]
+        self.assertEqual(clients, [[], [], [CLIENT_ARGS[1]], [CLIENT_ARGS[1]]])
 
     def test_one_failure_is_recorded_once_every_attempt_is_used(self):
         manager = self.manager([FakeRun([REFUSED], 1) for _ in range(4)])
