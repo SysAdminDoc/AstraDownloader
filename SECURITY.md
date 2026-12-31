@@ -80,6 +80,17 @@ These are known and accepted properties, not vulnerabilities:
   built only by the hand-started release workflow in this repository and
   approved by hand per release. The README's code signing policy has the
   details. Until then, the SHA-256 sidecar is the only check.
+- **A self-update is checked before anything runs it.** The EXE and its
+  SHA-256 come from the same release, so the hash can't tell a hijacked
+  release from a real one. The updater asks WinVerifyTrust about the staged
+  file, requires SignPath Foundation as the signer, refuses a certificate
+  table carrying extra bytes (CVE-2013-3900), and reads the version resource
+  without running the file. It must name Astra Downloader, AstraDownloader.exe
+  and the release's version, newer than the running one. A signed running copy
+  refuses unsigned updates. An unsigned copy, or a source checkout, still
+  accepts one so the first signed release can install. A refused file is
+  deleted before the startup probe would have run it. The check can't notice
+  a feed that quietly stops offering updates.
 - **No external downloader is offered, and none can be requested.** aria2c,
   curl and the rest are refused at the process boundary along with `--exec`,
   `--exec-before-download` and the `--netrc` family. This is deliberate:

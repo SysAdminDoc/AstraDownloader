@@ -859,6 +859,7 @@ class PortableModeTests(unittest.TestCase):
                  mock.patch.object(ad, "validate_companion_update_binary"), \
                  mock.patch.object(ad, "fetch_expected_sha256", return_value=expected_hash), \
                  mock.patch.object(ad, "verify_file_sha256"), \
+                 mock.patch.object(ad, "verify_companion_update_trust"), \
                  mock.patch.object(ad, "probe_companion_update_binary", return_value=True), \
                  mock.patch.object(ad, "schedule_companion_update_restart", return_value={"scheduled": True}) as schedule, \
                  mock.patch.object(ad, "write_persistent_log"), \

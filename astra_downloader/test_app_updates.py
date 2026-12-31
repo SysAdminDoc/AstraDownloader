@@ -223,6 +223,7 @@ class UpdateCheckTests(unittest.TestCase):
                 mock.patch.object(ad, 'validate_companion_update_binary', return_value=True), \
                 mock.patch.object(ad, 'fetch_expected_sha256', return_value='d' * 64), \
                 mock.patch.object(ad, 'verify_file_sha256'), \
+                mock.patch.object(ad, 'verify_companion_update_trust'), \
                 mock.patch.object(ad, 'probe_companion_update_binary', return_value=True), \
                 mock.patch.object(ad, 'is_frozen_app', return_value=False), \
                 mock.patch.object(ad, 'is_portable_mode', return_value=False), \

@@ -53,7 +53,7 @@ For the portable ZIP, compare its hash with `AstraDownloader-onedir.zip.sha256` 
 
 Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
 
-Signing is being set up. Until the first signed release the files stay unsigned and the hash check above still applies. After that, every signed file is built from this repository by GitHub Actions ([the release workflow](.github/workflows/release-signed.yml), with the signing rules in [packaging/signpath](packaging/signpath/release.xml)), and each release is approved by hand before it's signed. What the app sends over the network is listed under [Privacy](#privacy).
+Signing is being set up. Until the first signed release the files stay unsigned and the hash check above still applies. After that, every signed file is built from this repository by GitHub Actions ([the release workflow](.github/workflows/release-signed.yml), with the signing rules in [packaging/signpath](packaging/signpath/release.xml)), and each release is approved by hand before it's signed. Once you run a signed copy, its updater installs only updates signed by SignPath Foundation for Astra Downloader, so a stolen GitHub account alone can't push one. What the app sends over the network is listed under [Privacy](#privacy).
 
 - Committers and reviewers: [SysAdminDoc](https://github.com/SysAdminDoc)
 - Approvers: [SysAdminDoc](https://github.com/SysAdminDoc)
@@ -115,6 +115,8 @@ Astra Downloader doesn't collect telemetry or analytics and never gives your PC 
 | Setup and repairs | First-run setup downloads yt-dlp, FFmpeg, the app icon and, when YouTube needs one, a JavaScript runtime (Deno or QuickJS). The self-check replaces any of them that goes missing or stops working. | None. Every download is checked against its published SHA-256. |
 
 These requests carry the stock User-Agent of the Python requests library and no account, ID or settings. Astra reads the time and its remaining GitHub API allowance from the same responses instead of asking again.
+
+While it checks a signed update, Windows may fetch a certificate the PC doesn't have yet, such as its trusted root list from Microsoft. Astra doesn't ask for revocation lookups.
 
 A few features you turn on talk to other services:
 

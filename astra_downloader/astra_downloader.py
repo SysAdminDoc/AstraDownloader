@@ -177,6 +177,7 @@ try:
         format_redacted_command_args, DOWNLOAD_PIPELINE_STEPS,
     )
     from .native_sources import NATIVE_SOURCE_MAX_BYTES, resolve_native_source
+    from .update_trust import UpdateTrustError, check_update_trust, classify_running_copy
     from .self_repair import (
         FFMPEG_REFRESH_DAYS, TOOL_MAINTENANCE_FIRST_DELAY_SECONDS,
         TOOL_MAINTENANCE_INTERVAL_SECONDS, TOOL_MAINTENANCE_RETRY_SECONDS,
@@ -340,6 +341,7 @@ except ImportError:  # Direct script / flat source-path compatibility.
         format_redacted_command_args, DOWNLOAD_PIPELINE_STEPS,
     )
     from native_sources import NATIVE_SOURCE_MAX_BYTES, resolve_native_source
+    from update_trust import UpdateTrustError, check_update_trust, classify_running_copy
     from self_repair import (
         FFMPEG_REFRESH_DAYS, TOOL_MAINTENANCE_FIRST_DELAY_SECONDS,
         TOOL_MAINTENANCE_INTERVAL_SECONDS, TOOL_MAINTENANCE_RETRY_SECONDS,
@@ -3844,6 +3846,30 @@ def validate_companion_update_binary(path):
     return True
 
 
+def verify_companion_update_trust(path, expected_version):
+    """Refuse a staged update whose signature or version resource doesn't fit.
+
+    Runs before anything executes the staged file, and reads the version from
+    the file's resource rather than by running it. Raises UpdateTrustError.
+    A source checkout counts as an unsigned running copy and never inspects
+    python.exe.
+    """
+    running = classify_running_copy(current_executable_path(), is_frozen_app())
+    staged = check_update_trust(
+        path,
+        expected_version=expected_version,
+        running_version=APP_VERSION,
+        compare_versions=_compare_semver,
+        running=running,
+    )
+    signer = f" by {staged.signer}" if staged.signer else ''
+    write_persistent_log(
+        f"Companion update trust check passed: update {staged.state}{signer}, "
+        f"running copy {running.state}."
+    )
+    return staged
+
+
 def probe_companion_update_binary(path, expected_version, timeout=30):
     """Run the staged companion's non-GUI startup check in the background."""
     expected_version = str(expected_version or '').strip()
@@ -4621,6 +4647,7 @@ def _run_companion_self_update_unlocked(restart=True, dl_manager=None, restart_a
             timeout=15,
         )
         if not expected_hash:
+            write_persistent_log("Companion update refused: the release has no SHA-256 sidecar.")
             try:
                 update_path.unlink(missing_ok=True)
             except Exception:
@@ -4649,7 +4676,29 @@ def _run_companion_self_update_unlocked(restart=True, dl_manager=None, restart_a
                 'current_version': current_version,
                 'latest_version': latest_version,
             }
+        # The hash and the EXE come from the same release, so the hash alone
+        # can't tell a hijacked release from a real one. Nothing has run the
+        # staged file yet, and nothing will unless this passes.
+        try:
+            verify_companion_update_trust(update_path, latest_version)
+        except UpdateTrustError as e:
+            write_persistent_log(f"Companion update refused ({e.code}): {e}")
+            try:
+                update_path.unlink(missing_ok=True)
+            except Exception:
+                # reason: refused-update cleanup is best-effort before returning the trust error
+                pass
+            return {
+                'ok': False,
+                'error': f'Could not install Astra Downloader update: {e}',
+                'error_code': e.code,
+                'current_version': current_version,
+                'latest_version': latest_version,
+            }
         if not probe_companion_update_binary(update_path, latest_version):
+            write_persistent_log(
+                f"Companion update refused: the staged copy failed its startup check for {latest_version}."
+            )
             try:
                 update_path.unlink(missing_ok=True)
             except Exception:

@@ -4652,6 +4652,11 @@ class CompanionUpdateEndpointTests(unittest.TestCase):
         probe_patch = mock.patch.object(ad, 'probe_companion_update_binary', return_value=True)
         probe_patch.start()
         self.addCleanup(probe_patch.stop)
+        # The fake payloads aren't signed PE files; test_update_trust.py
+        # covers the gate against real ones.
+        trust_patch = mock.patch.object(ad, 'verify_companion_update_trust')
+        trust_patch.start()
+        self.addCleanup(trust_patch.stop)
         config = FakeConfig({"ServerToken": self.TOKEN})
 
         class _FakeManager:
