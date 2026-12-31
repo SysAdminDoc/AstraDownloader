@@ -4,17 +4,11 @@ Actionable work only. Historical and completed roadmap material is archived in C
 
 ## Research-Driven Additions
 
-ID scheme: `AD-nn`, continue sequentially from the highest ID ever used, retired ones included (AD-185 as of 2026-12-31).
+ID scheme: `AD-nn`, continue sequentially from the highest ID ever used, retired ones included (AD-186 as of 2026-12-31).
 
 ### P0
 
 ### P1
-- [ ] P1 | AD-172 | Ship urllib3 2.8.1, PySide6 6.12.1 and PyInstaller 6.22.3, and hold PySide6 below 6.13 for now
-  Why: urllib3 2.8.0 ships inside the EXE with four advisories against it. A fresh resolve could also pull a Qt that drops Windows 10, which the README badge still promises.
-  Evidence: urllib3 2.8.1 fixes GHSA-rhw4-jf8v-p749, GHSA-8qhf-47q9-4g2j, GHSA-3964-798m-7ccq and GHSA-c576-wqhc-7pm8 (CVE-2026-141412 to -141415), published 2026-12-15 on urllib3's repository, where pip-audit and OSV missed them. The proxy-header one needs pool-level redirects, and `requests` 2.34.2 sends with `redirect=False`, so it isn't reachable here. Nobody traced the other three, so the upgrade stays P1. PySide6 6.12.1 shipped 2026-12-01. Astra imports only QtCore, QtGui and QtWidgets and uses none of the classes behind 6.12's breaking changes (PYSIDE-3331, PYSIDE-3367). PyInstaller 6.22.3 fixes onefile parent-process validation for nested subprocesses, the shape the installer, update helper and relaunch probes use. Qt (2026-03-27): "Qt 6.12 will be the last Qt release that will include support for Windows 10." The 6.12 LTS dates are for commercial licences. On PyPI the 6.8 LTS line stopped at 6.8.3, a week before 6.9.0, and 6.11 got one patch after 6.12.0, so `<6.13` is a hold until 6.13 ships, not a five-year plan (Open Question 1 in RESEARCH.md).
-  Touches: `astra_downloader/requirements.txt`, `astra_downloader/constraints-release.txt`, `tests/python-dependency-policy.test.js` (it asserts the old `urllib3>=2.8.0` floor), a rebuilt `.release-venv` (with `pyside6-lrelease`), the license inventory and dependency audit gates, `docs/BUILDING.md`.
-  Acceptance: release constraints pin urllib3 2.8.1, PySide6-Essentials and shiboken6 6.12.1 and pyinstaller 6.22.3. `requirements.txt` reads `urllib3>=2.8.1,<3` and `PySide6-Essentials>=6.12.1,<6.13`, with a comment saying the cap holds Windows 10 until Qt 6.13 ships. `build.py` builds from the rebuilt venv, `npm run smoke:gui` renders every state, and the installed build starts on Windows 10 and 11.
-  Complexity: S
 - [ ] P1 | AD-174 | Make "turn off app updates" stop the update check, as the README says
   Why: the README says "You can turn that off in Settings under Maintenance", but `AutoUpdateApp` off "still checks, and only offers the update". The background check runs every six hours on every self-updating copy whatever the setting says. The app makes other calls on its own too (yt-dlp updates under `AutoUpdateYtDlp`, and the FFmpeg refresh, which only a version pin stops), but this is the one with no switch at all. SignPath's terms ask for that switch: software that sends data to systems the user didn't pick must "include installation options to disable these functions".
   Evidence: `README.md` Download section; `astra_downloader/config.py` `AutoUpdateApp` comment; `astra_downloader/gui.py` `app_update_timer` start and `_check_app_update_in_background`, neither of which reads a setting; signpath.org/terms ("Respect user privacy and security").
@@ -80,6 +74,13 @@ ID scheme: `AD-nn`, continue sequentially from the highest ID ever used, retired
   Touches: `astra_downloader/requirements.txt`, `astra_downloader/constraints-release.txt`, `scripts/yt-dlp-smoke.py`, `scripts/check-site-registry.py` (re-record `NATIVE_SOURCE_UPSTREAM` if kick:vod changed).
   Acceptance: pins read yt-dlp 2026.12.12 and curl_cffi 0.17.1. The comment says the smoke gate tests stable while users default to nightly. `npm run smoke:yt-dlp` and `npm run check:site-registry` pass.
   Complexity: S
+
+- [ ] P2 | AD-186 | Start the PySide6 6.12.1 build on a real Windows 10 PC
+  Why: the README promises Windows 10 and 11, and AD-172 moved Qt to 6.12.1. The build passed its frozen review, the 90-state GUI smoke and the license inventory on Windows 11 (2026-12-31), but nobody has started it on Windows 10.
+  Evidence: doc.qt.io/qt-6.12/supported-platforms.html lists "Windows 10 (1809 or later)" and says "Qt 6.12 will be the last version to support Windows 10." The test VMs on hand all run Windows 11 26100, so a Windows 10 guest has to be built.
+  Touches: no repo code unless the check fails. A Windows 10 22H2 or LTSC 2021 guest built the way the NVMe rig was (QEMU + WHPX, OVMF, unattended install, a SYSTEM agent task).
+  Acceptance: on Windows 10 22H2, `AstraDownloader.exe --review-dir <new folder>` exits 0 with `"passed": true`, and the onedir build does the same. A failure becomes a P1 with the missing DLL or API named.
+  Complexity: M
 
 ### P3
 - [ ] P3 | AD-166 | Whisper follow-ups from the 2026-10-09 review

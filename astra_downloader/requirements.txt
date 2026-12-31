@@ -29,7 +29,10 @@ curl_cffi==0.16.0
 # Riverbank commercial entitlement. Essentials, not the full PySide6
 # metapackage: QtCore/QtGui/QtWidgets/QtTest are the whole surface, and the
 # Addons wheel would add QtWebEngine and friends to every download.
-PySide6-Essentials>=6.11.2,<7
+# The <6.13 cap holds Windows 10: the Qt Company named 6.12 the last Qt
+# release that supports it. Lift the cap only with a Windows 10 decision
+# once 6.13 ships, since the README promises Windows 10 and 11.
+PySide6-Essentials>=6.12.1,<6.13
 # v1.4.0 NX11: Flask >=3.1.3 closes CVE-2026-27205 (session cache-control
 # leak via the `in` operator). Astra Downloader doesn't use Flask
 # sessions, so the CVE is structurally inapplicable — but we pin defensively
@@ -60,7 +63,9 @@ certifi>=2026.11.20,<2027
 # urllib3 2.7.0 carries the reviewed fixes for the 2026 proxied-redirect
 # header-forwarding and decompression-bomb advisories, and 2.8.0 those for
 # CVE-2026-97687/97688/97689 (an ignored HTTPS-proxy TLS configuration, a
-# chunked-deflate infinite loop and an unbounded chunk-size line). Keep the
-# direct floor aligned with constraints-release.txt even though requests
-# brings it in.
-urllib3>=2.8.0,<3
+# chunked-deflate infinite loop and an unbounded chunk-size line). 2.8.1
+# fixes GHSA-rhw4-jf8v-p749, GHSA-8qhf-47q9-4g2j, GHSA-3964-798m-7ccq and
+# GHSA-c576-wqhc-7pm8, published only on urllib3's own advisory list. Keep
+# the direct floor aligned with constraints-release.txt even though
+# requests brings it in.
+urllib3>=2.8.1,<3
