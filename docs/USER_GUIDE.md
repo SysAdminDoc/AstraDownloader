@@ -20,7 +20,7 @@ The queue is saved locally so pending work can survive a restart. **Pause intake
 
 For an overnight batch, set **When done** (beside **Pause intake**) to **Sleep** or **Shut down**. Once every download, waiting retry and subscription scan has finished, Astra counts down for a minute with a **Cancel** button and then sleeps or shuts down the PC. Paused downloads and ones waiting for a sign-in don't hold it up. The choice applies to one batch and resets when Astra restarts.
 
-The error card includes recovery guidance where the failure is recognized. The error card includes recovery guidance where the failure is recognized.
+The error card includes recovery guidance where the failure is recognized.
 
 A download that fails for a passing reason goes back in the queue by itself. The row says **Trying again** and counts down to the next attempt. A refused YouTube video gets three more attempts over about two minutes. A lost connection gets four, spread over about 20 minutes. Cancel works while it waits. Private or removed videos, full disks and missing sign-ins fail right away.
 
@@ -114,10 +114,10 @@ A first install opens on a privacy page before anything is copied. It has the tw
 
 Version 2.19.1 and newer update themselves. Astra checks GitHub for a new release about 90 seconds after it starts and again every six hours. When one is out and no downloads are running, it downloads the new executable, checks its SHA-256 against the release, starts it once to prove it runs and swaps it in. The app comes back the way it was running, and if anything fails the current version stays. **Check for app updates** in Settings under Maintenance does the same on demand.
 
-Two switches above that button decide what happens on their own:
+Two switches above that button decide what happens on their own.
 
-- **Check GitHub for new versions** off: Astra never contacts GitHub about its own updates. Only the button does, and pressing it doesn't turn the schedule back on.
-- **Keep Astra Downloader up to date automatically** off: the check still runs, but a new release is only offered. Install it with the button. This switch is greyed out while the check is off.
+- With **Check GitHub for new versions** off, Astra never contacts GitHub about its own updates. Only the button does, and pressing it doesn't turn the schedule back on.
+- With **Keep Astra Downloader up to date automatically** off, the check still runs, but a new release is only offered. Install it with the button. This switch is greyed out while the check is off.
 
 Neither switch covers the tools. yt-dlp has its own **Keep yt-dlp up to date automatically** switch, and the six-hour self-check in [Automatic repair](#automatic-repair) can still download a missing or broken tool. Pin a tool's version to hold it where it is.
 
