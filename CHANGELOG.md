@@ -18,6 +18,10 @@ repository's git log.
 - A fresh install opens on a short privacy page before anything is copied. It says what Astra contacts on its own and has two switches, one for the app update check and one for automatic yt-dlp updates. Closing the window there cancels setup.
 - Silent installs take `--no-update-check` and `--no-ytdlp-updates` after `--install`. Both are saved before Astra starts for the first time.
 
+### Fixed
+
+- When local subtitles were skipped because the disk was full, the advice said to free space on the download folder's drive and download again. The audio is staged on the drive Astra is installed on, so the advice now names that drive, and **Retry subtitles** is all it takes once there's room.
+
 ### Security
 
 - Astra now asks for newer versions of the tools it manages: yt-dlp 2026.10.26, FFmpeg 9.0.3 (or an FFmpeg master build from 2026-11-07 or later), Deno 2.9.8 and QuickJS 0.19.0. Each of those carries fixes for published security problems. Pinning an older version is refused with the minimum named, a pin saved before this update that's now too old is dropped, and an older QuickJS is replaced the next time Astra checks it.

@@ -1479,6 +1479,8 @@ CATALOGS = {
             "Nicht genügend freier Speicherplatz für diesen Download.",
         "Free space on the destination drive, then retry the download.":
             "Geben Sie Speicherplatz auf dem Ziellaufwerk frei und versuchen Sie den Download erneut.",
+        "Free space on the drive Astra Downloader is installed on, where it stages the audio, then retry subtitles. The media doesn't need to download again.":
+            "Geben Sie Speicherplatz auf dem Laufwerk frei, auf dem Astra Downloader installiert ist und den Ton zwischenspeichert, und erzeugen Sie die Untertitel erneut. Die Medien müssen nicht noch einmal heruntergeladen werden.",
         "free-disk-space-and-retry":
             "free-disk-space-and-retry",
         "This link only offers SABR streams. {options} do not apply to them and will be ignored.":

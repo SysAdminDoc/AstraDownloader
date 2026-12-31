@@ -4771,6 +4771,10 @@
       <translation>Prüfen Sie die Bereitschaftszeilen für die lokale Transkription und versuchen Sie die Untertitel erneut, ohne die Medien erneut herunterzuladen.</translation>
     </message>
     <message>
+      <source>Free space on the drive Astra Downloader is installed on, where it stages the audio, then retry subtitles. The media doesn't need to download again.</source>
+      <translation>Geben Sie Speicherplatz auf dem Laufwerk frei, auf dem Astra Downloader installiert ist und den Ton zwischenspeichert, und erzeugen Sie die Untertitel erneut. Die Medien müssen nicht noch einmal heruntergeladen werden.</translation>
+    </message>
+    <message>
       <source>This link only offers SABR streams. {options} do not apply to them and will be ignored.</source>
       <translation>Dieser Link bietet nur SABR-Streams. {options} gelten für sie nicht und werden ignoriert.</translation>
     </message>

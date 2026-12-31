@@ -4771,6 +4771,10 @@
       <translation>Check the local transcription readiness rows, then retry subtitles without downloading the media again.</translation>
     </message>
     <message>
+      <source>Free space on the drive Astra Downloader is installed on, where it stages the audio, then retry subtitles. The media doesn't need to download again.</source>
+      <translation>Free space on the drive Astra Downloader is installed on, where it stages the audio, then retry subtitles. The media doesn't need to download again.</translation>
+    </message>
+    <message>
       <source>This link only offers SABR streams. {options} do not apply to them and will be ignored.</source>
       <translation>This link only offers SABR streams. {options} do not apply to them and will be ignored.</translation>
     </message>

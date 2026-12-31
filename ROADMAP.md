@@ -11,10 +11,6 @@ ID scheme: `AD-nn`, continue sequentially from the highest ID ever used, retired
 ### P1
 
 ### P2
-- [ ] P2 | AD-164 | A transcription disk-space skip names the wrong drive
-  Why: the check now runs against the staging folder on the install drive, but the advice still says to free space on the destination drive and retry the download.
-  Acceptance: WHEN transcription is skipped for disk space, the advice SHALL name the install drive and say a subtitle retry is enough.
-  Where: `astra_downloader/download.py` around 957 and 6281.
 - [ ] P2 | AD-173 | Let yt-dlp choose YouTube clients on the first attempt, and never override them for a signed-in download
   Why: the forced `visionos,tv,web_embedded` chain freezes the choice made for yt-dlp 2026.08.19 and overrides yt-dlp even when YouTube cookies are attached, where upstream picks a signed-in set on purpose. Upstream has moved on since: the default went from `visionos,web` to `tv_samsung,visionos`, and the signed-in set from `web_embedded,tv_downgraded,web` to `tv_downgraded,web`. Every nightly's tuned choice is thrown away. This isn't a fix for a failure anyone saw: the 2026-12-18 false DRM failure was a yt-dlp 2026.12.13 bug that 2026.12.17 fixed with the chain still forced, and a side by side run on 2026-12-23 showed the same 403 rate without the pinned clients.
   Evidence: `astra_downloader/health.py` `build_youtube_extractor_args`. yt-dlp README at 2026.08.19 ("By default, `visionos,web` is used") and at 2026.12.12 ("By default, `tv_samsung,visionos` is used", "If logged-in cookies are passed to yt-dlp, then `tv_downgraded,web` is used"). yt-dlp 2026.11.23 temporarily removed `web` from the default clients. PO Token Guide client table: `tv`, "All formats DRM'd if cookies (logged-in or active guest) aren't passed". `self_repair.py` `retry_adjustments` already drops the forced chain (`RETRY_DEFAULT_CLIENTS`) on the first retry after a SABR, PO token or DRM failure, and on the second retry after anything else, so yt-dlp's own choice already runs inside the app.

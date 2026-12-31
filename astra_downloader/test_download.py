@@ -8492,6 +8492,12 @@ class LocalSubtitleGenerationTests(unittest.TestCase):
             self.assertEqual(download.status, "complete")
             self.assertEqual(download.error_code, "insufficient-disk-space")
             self.assertIn("fixture has no staging space", download.error)
+            # Staging sits under the install folder, so the advice names that
+            # drive and a subtitle retry, never the destination or a re-download.
+            self.assertIn("drive Astra Downloader is installed on", download.error_advice)
+            self.assertIn("retry subtitles", download.error_advice)
+            self.assertNotIn("destination", download.error_advice)
+            self.assertEqual(download.error_action, "retry-subtitles")
 
     def test_whisper_watchdog_bounds_the_real_child_and_reports_progress(self):
         import importlib

@@ -1033,6 +1033,15 @@ DOWNLOAD_FAILURE_RECOVERY = {
     },
 }
 
+# The transcription's disk check runs against staging under the install
+# folder, so the generic "free space on the destination drive, then retry the
+# download" advice sent people to the wrong drive and a needless re-download.
+TRANSCRIPTION_DISK_SPACE_ADVICE = (
+    'Free space on the drive Astra Downloader is installed on, where it '
+    "stages the audio, then retry subtitles. The media doesn't need to "
+    'download again.'
+)
+
 ALLOWED_COOKIE_DOMAINS = frozenset({
     ".youtube.com", "youtube.com", ".www.youtube.com", "www.youtube.com",
     ".m.youtube.com", "m.youtube.com", ".music.youtube.com", "music.youtube.com",
@@ -6300,12 +6309,17 @@ class DownloadManagerCore:
             candidate = root / f'download-{suffix}'
         return candidate
 
-    def _mark_transcription_failure(self, dl, error_code, error):
+    def _mark_transcription_failure(self, dl, error_code, error, advice=None,
+                                    next_action=None):
         """Keep the downloaded media complete when its optional sidecar fails."""
         if dl.status == 'cancelled':
             return
         dl.status = 'complete'
-        apply_download_failure_classification(dl, error_code, error=error)
+        apply_download_failure_classification(
+            dl, error_code, error=error, advice=advice,
+        )
+        if next_action:
+            dl.error_action = next_action
 
     def _run_local_subtitles(self, dl, effective_config):
         """Run optional local subtitles under the independent CPU gate."""
@@ -6417,6 +6431,8 @@ class DownloadManagerCore:
                 disk_failure.get(
                     'error', 'Not enough disk space for local subtitles.'
                 ),
+                advice=TRANSCRIPTION_DISK_SPACE_ADVICE,
+                next_action='retry-subtitles',
             )
             self.progress_updated.emit()
             return False

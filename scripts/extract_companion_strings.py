@@ -83,6 +83,7 @@ RUNTIME_TEXT_ASSIGNMENTS = {
     "DOWNLOAD_FAILURE_RECOVERY",
     "SABR_LIMITED_NOTICE",
     "MANAGED_BINARY_ANTIVIRUS_ADVICE",
+    "TRANSCRIPTION_DISK_SPACE_ADVICE",
     "_PRIVATE_NETWORK_REFUSAL",
 }
 # Dicts whose every string value is user-facing: the reasons a link is
