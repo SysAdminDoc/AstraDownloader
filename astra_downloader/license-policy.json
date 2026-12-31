@@ -170,11 +170,11 @@
     {
       "key": "quickjs",
       "name": "QuickJS-ng runtime",
-      "version": "0.16.1",
+      "version": "0.19.0",
       "licenseExpression": "MIT",
       "decision": "approved",
       "approvalEvidence": "MIT notice retained through the generated SBOM notice field; the release is pinned to an exact tag and SHA-256 in astra_downloader.py, so the resolved version and digest are fixed rather than moving.",
-      "distributionUrl": "https://github.com/quickjs-ng/quickjs/releases/download/v0.16.1/qjs-windows-x86_64.exe",
+      "distributionUrl": "https://github.com/quickjs-ng/quickjs/releases/download/v0.19.0/qjs-windows-x86_64.exe",
       "checksumUrl": "",
       "sourceUrl": "https://github.com/quickjs-ng/quickjs",
       "noticeUrl": "https://github.com/quickjs-ng/quickjs/blob/master/LICENSE",

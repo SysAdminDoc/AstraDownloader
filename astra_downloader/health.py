@@ -64,15 +64,19 @@ YTDLP_EXTERNAL_RUNTIME_CUTOFF = (2026, 4, 1)
 DENO_MIN_VERSION = "2.3.0"
 # Deno's functional floor is set by yt-dlp's EJS support. Keep the security
 # floor separate so an installed runtime that still works is refreshed when it
-# falls behind a known-fixed release.
-DENO_SECURITY_MIN_VERSION = "2.8.1"
+# falls behind a known-fixed release. Every advisory on Deno's own list is
+# fixed by 2.8.1; 2.9.8 also distrusts the compromised eMudhra CAs and is the
+# version yt-dlp's own deno extra asks for (`deno>=2.9.8`).
+DENO_SECURITY_MIN_VERSION = "2.9.8"
 NODE_MIN_VERSION = "22.0.0"
 # QuickJS is the smallest runtime yt-dlp accepts and the one this app can
 # provision without asking the user to install anything: a 2 MB executable
 # against Deno's 40 MB archive. The floor is the version the app pins and
 # ships, because that is the only one this project has verified end-to-end —
-# a test keeps the two in step.
-QUICKJS_MIN_VERSION = "0.16.1"
+# a test keeps the two in step. 0.19.0 carries 0.18.0's use-after-free fix and
+# its own security fixes (quickjs-ng PR #1923). QuickJS-NG no longer issues
+# CVEs, so no advisory feed flags an old pin: read its release notes instead.
+QUICKJS_MIN_VERSION = "0.19.0"
 
 # The local transcription path normalises input audio through this filter.
 # Keep the pre-flight requirement deliberately small: the rest of the media
@@ -224,12 +228,13 @@ def _compare_semver(a, b):
 # and pins to it.
 MANAGED_BINARY_NAMES = ("yt-dlp", "ffmpeg", "deno", "quickjs", "whisper")
 
-# The yt-dlp release that fixed CVE-2026-55404, downstream command injection
-# through unsanitized `--write-link` output. `requirements.txt` has named this
-# release since it shipped. yt-dlp versions are dates, and `_compare_semver`
-# reads them in both the padded (`2026.08.19`) and unpadded (`2026.7.4`) forms
-# the project publishes.
-YTDLP_SECURITY_MIN_VERSION = "2026.07.04"
+# The first yt-dlp release whose Windows executables fully address the bundled
+# brotli (GHSA-9v8h-qqgm-4m35) and certifi (GHSA-6q48-6c7w-9gw2) issues. It
+# also carries 2026.07.04's fix for CVE-2026-55404, downstream command
+# injection through unsanitized `--write-link` output. yt-dlp versions are
+# dates, and `_compare_semver` reads them in both the padded (`2026.10.26`)
+# and unpadded (`2026.7.4`) forms the project publishes.
+YTDLP_SECURITY_MIN_VERSION = "2026.10.26"
 
 # Only the binaries with a *declared* security floor can refuse a pin. whisper
 # still has none: it parses audio this program handed it, offline, and

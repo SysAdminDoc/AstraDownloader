@@ -15,9 +15,10 @@
 # Astra Downloader still downloads yt-dlp.exe at runtime, but pinning the
 # Python package gives Dependabot a reviewed version surface and lets the
 # local smoke prove a candidate extractor can fetch a known stable video.
-# 2026.7.4 fixed CVE-2026-55404 (--write-link shortcut injection); the pin has
-# carried that fix forward ever since, and Astra also denies every link-file
-# flag at the final subprocess boundary as defense in depth. 2026.8.19 is the
+# 2026.7.4 fixed CVE-2026-55404 (--write-link shortcut injection), and Astra
+# also denies every link-file flag at the final subprocess boundary as defense
+# in depth. The managed yt-dlp.exe has its own, higher security floor
+# (`YTDLP_SECURITY_MIN_VERSION` in health.py, 2026.10.26). 2026.8.19 is the
 # build the managed-binary auto-update fetches, so the smoke gate tests what
 # users actually run.
 yt-dlp==2026.8.19

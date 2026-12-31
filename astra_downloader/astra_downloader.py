@@ -695,16 +695,16 @@ DENO_SHA256_ASSET = Path(urlparse(DENO_ZIP_URL).path).name
 # Pinned to an exact release with the digest in source rather than fetched
 # from a sidecar: quickjs-ng publishes no checksum asset, and a digest that
 # ships with the code cannot be moved by whoever controls the release.
-# Verified 2026-08-06 against yt-dlp 2026.08.04 — a real YouTube download
-# completes with quickjs as the only enabled runtime.
-QUICKJS_VERSION = "0.16.1"
+# Verified 2026-12-31 against yt-dlp nightly 2026.12.22.232701: a YouTube
+# format listing solves its JS challenge with quickjs as the only runtime.
+QUICKJS_VERSION = "0.19.0"
 QUICKJS_DIR = INSTALL_DIR / 'quickjs'
 QUICKJS_PATH = QUICKJS_DIR / 'qjs.exe'
 QUICKJS_EXE_URL = (
     "https://github.com/quickjs-ng/quickjs/releases/download/"
     f"v{QUICKJS_VERSION}/qjs-windows-x86_64.exe"
 )
-QUICKJS_SHA256 = "55a1b69cd4fdb6b0d3f8fdd910d0e89519f5330e408462084140c7b3b964fdae"
+QUICKJS_SHA256 = "b1315b129faab4fd7fa466946289f33446917476e86cbb5ad523124318e6628c"
 ICON_URL = "https://raw.githubusercontent.com/SysAdminDoc/AstraDownloader/main/AstraDownloader.ico"
 # The published Release is the only thing an update can actually install, so it
 # is also what decides whether one is available. Reading `main` meant a version
@@ -2713,17 +2713,21 @@ def get_ffmpeg_version(force=False):
 # handles invocation — but we can audit ffmpeg's reported major version
 # at bootstrap and warn if it's stale. The check runs once per Astra
 # Downloader launch (cached) and the result lands on /health.
-_FFMPEG_MIN_MAJOR = 8  # ffmpeg 8.x is current as of 2026.
-# Exact security floor. FFmpeg 8.1.2 fixes the MagicYUV decoder RCE
-# (CVE-2026-8461, CVSS 8.8); 8.0/8.0.1 carry the RV60 OOB-read cluster. A
-# stale ffmpeg on PATH that reports a tagged version below this is flagged on
+_FFMPEG_MIN_MAJOR = 9  # the exact floor below is a 9.0 release.
+# Exact security floor. FFmpeg 9.0 fixes CVE-2026-12706, -30997, -30998,
+# -66038, -70629 and -70631, none of which ffmpeg.org lists for 8.1.2, and
+# 9.0.3 fixes CVE-2026-125180 (EXIF memory exhaustion in 8.1 through 9.0.2,
+# reachable through thumbnails). 8.1.4 has the EXIF fix too, but nobody has
+# checked it for the 9.0 set, so the 8.1 line stays below the floor. A stale
+# ffmpeg on PATH that reports a tagged version below this is flagged on
 # /health. Master snapshots use their embedded build date against the dated
 # security floor below.
-_FFMPEG_MIN_VERSION = "8.1.2"
+_FFMPEG_MIN_VERSION = "9.0.3"
 # Master snapshots have no semver, so compare their embedded build date to
-# the release date of the exact security floor. A snapshot from before this
-# date is re-fetched through the same verified bootstrap as a stale release.
-_FFMPEG_MIN_SNAPSHOT_DATE = "2026-06-17"
+# the day after CVE-2026-125180's fix reached master (30fff47, 2026-11-06
+# UTC). A snapshot from before this date is re-fetched through the same
+# verified bootstrap as a stale release.
+_FFMPEG_MIN_SNAPSHOT_DATE = "2026-11-07"
 _ffmpeg_capabilities_probe = FfmpegCapabilitiesProbe(
     version_getter=lambda: get_ffmpeg_version(),
     clock=lambda: time.time(),

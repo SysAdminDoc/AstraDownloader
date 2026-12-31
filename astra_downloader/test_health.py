@@ -589,28 +589,28 @@ class FfmpegCapabilitiesTests(unittest.TestCase):
 
     def test_check_ffmpeg_capabilities_marks_current_when_at_or_above_floor(self):
         original = ad.get_ffmpeg_version
-        # 8.1.2 is the exact security floor (CVE-2026-8461); at-floor passes.
-        ad.get_ffmpeg_version = lambda *a, **k: '8.1.2'
+        # 9.0.3 is the exact security floor (CVE-2026-125180); at-floor passes.
+        ad.get_ffmpeg_version = lambda *a, **k: '9.0.3'
         try:
             result = ad.check_ffmpeg_capabilities(force=True)
         finally:
             ad.get_ffmpeg_version = original
-        self.assertEqual(result['majorVersion'], 8)
+        self.assertEqual(result['majorVersion'], 9)
         self.assertTrue(result['current'])
         self.assertIn('meets', result['message'])
 
-    def test_check_ffmpeg_capabilities_flags_vulnerable_8_0_below_exact_floor(self):
-        # 8.0.1 clears the major-8 bar but is inside the RV60 OOB-read range and
-        # below the 8.1.2 MagicYUV-RCE fix, so the exact floor must flag it.
+    def test_check_ffmpeg_capabilities_flags_a_9_0_release_below_exact_floor(self):
+        # 9.0.2 clears the major-9 bar but is below the 9.0.3 fix for
+        # CVE-2026-125180, so the exact floor must flag it.
         original = ad.get_ffmpeg_version
-        ad.get_ffmpeg_version = lambda *a, **k: '8.0.1'
+        ad.get_ffmpeg_version = lambda *a, **k: '9.0.2'
         try:
             result = ad.check_ffmpeg_capabilities(force=True)
         finally:
             ad.get_ffmpeg_version = original
-        self.assertEqual(result['majorVersion'], 8)
+        self.assertEqual(result['majorVersion'], 9)
         self.assertFalse(result['current'])
-        self.assertIn('8.1.2', result['message'])
+        self.assertIn('9.0.3', result['message'])
 
     def test_check_ffmpeg_capabilities_marks_stale_below_floor(self):
         original = ad.get_ffmpeg_version
@@ -2077,9 +2077,9 @@ class ManagedBinaryPinTests(unittest.TestCase):
 
     def test_a_pin_below_a_declared_security_floor_is_refused_by_name(self):
         for name, version, floor in (
-            ("deno", "2.7.0", "2.8.1"),
-            ("quickjs", "0.15.0", "0.16.1"),
-            ("ffmpeg", "8.0.1", "8.1.2"),
+            ("deno", "2.9.7", "2.9.8"),
+            ("quickjs", "0.18.0", "0.19.0"),
+            ("ffmpeg", "9.0.2", "9.0.3"),
         ):
             with self.subTest(binary=name):
                 decision = ad.evaluate_binary_pin(name, version)
@@ -2090,18 +2090,19 @@ class ManagedBinaryPinTests(unittest.TestCase):
 
     def test_a_pin_at_or_above_the_floor_is_accepted(self):
         for name, version in (
-            ("deno", "2.8.1"), ("quickjs", "0.17.0"), ("ffmpeg", "8.2.0"),
-            # No version floor is declared for these, so any well-shaped
-            # release is pinnable — including an old one, which is the point.
-            ("yt-dlp", "2026.07.04"), ("whisper", "1.7.4"),
+            ("deno", "2.9.8"), ("quickjs", "0.19.0"), ("ffmpeg", "9.1.0"),
+            ("yt-dlp", "2026.10.26"),
+            # whisper declares no floor, so any well-shaped release is
+            # pinnable, including an old one, which is the point.
+            ("whisper", "1.7.4"),
         ):
             with self.subTest(binary=name):
                 self.assertTrue(ad.evaluate_binary_pin(name, version)["ok"])
 
     def test_an_ffmpeg_snapshot_is_measured_against_the_dated_floor(self):
         # FFmpeg-Builds master snapshots carry no semver at all, so a semver
-        # comparison reads every one of them as "below 8.1.2".
-        fresh = ad.evaluate_binary_pin("ffmpeg", "N-126229-gf101fce22d-20260820")
+        # comparison reads every one of them as "below 9.0.3".
+        fresh = ad.evaluate_binary_pin("ffmpeg", "N-126229-gf101fce22d-20261120")
         self.assertTrue(fresh["ok"], fresh)
         stale = ad.evaluate_binary_pin("ffmpeg", "N-120000-gabcdef123-20260101")
         self.assertFalse(stale["ok"])
@@ -2128,10 +2129,10 @@ class ManagedBinaryPinTests(unittest.TestCase):
         # The floor rises between releases. A pin that would be refused today
         # must not keep holding a binary below it.
         config = FakeConfig({"ManagedBinaryPins": {
-            "deno": "2.7.0", "yt-dlp": "2026.07.04",
+            "deno": "2.7.0", "yt-dlp": "2026.10.26",
         }})
         self.assertEqual(
-            ad.active_managed_binary_pins(config), {"yt-dlp": "2026.07.04"},
+            ad.active_managed_binary_pins(config), {"yt-dlp": "2026.10.26"},
         )
 
     def test_config_sanitisation_keeps_only_well_shaped_pins(self):
@@ -2140,12 +2141,12 @@ class ManagedBinaryPinTests(unittest.TestCase):
         # floor is dropped one layer up, by active_managed_binary_pins.
         self.assertEqual(
             ad.sanitize_config({"ManagedBinaryPins": {
-                "yt-dlp": "2026.07.04",
+                "yt-dlp": "2026.10.26",
                 "ffmpeg": "../../evil",
                 "unknown-tool": "1.0",
                 "deno": 5,
             }})["ManagedBinaryPins"],
-            {"yt-dlp": "2026.07.04", "deno": "5"},
+            {"yt-dlp": "2026.10.26", "deno": "5"},
         )
         self.assertEqual(ad.sanitize_config({})["ManagedBinaryPins"], {})
 
@@ -2170,15 +2171,15 @@ class ManagedBinaryPinTests(unittest.TestCase):
 
         config = PinConfig({"ManagedBinaryPins": {}})
         with mock.patch.object(ad, "write_persistent_log", return_value=None):
-            accepted = ad.set_managed_binary_pin(config, "yt-dlp", "2026.07.04")
+            accepted = ad.set_managed_binary_pin(config, "yt-dlp", "2026.10.26")
             self.assertTrue(accepted["ok"])
             self.assertEqual(
-                stored["ManagedBinaryPins"], {"yt-dlp": "2026.07.04"})
+                stored["ManagedBinaryPins"], {"yt-dlp": "2026.10.26"})
 
             refused = ad.set_managed_binary_pin(config, "deno", "2.0.0")
             self.assertFalse(refused["ok"])
             self.assertEqual(
-                stored["ManagedBinaryPins"], {"yt-dlp": "2026.07.04"})
+                stored["ManagedBinaryPins"], {"yt-dlp": "2026.10.26"})
 
             cleared = ad.set_managed_binary_pin(config, "yt-dlp", "")
             self.assertTrue(cleared["ok"])
@@ -2204,7 +2205,7 @@ class ManagedBinaryPinTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmpdir:
             path = Path(tmpdir) / "yt-dlp.exe"
             path.write_bytes(b"installed" + b"\0" * (2 * 1024 * 1024))
-            config = FakeConfig({"ManagedBinaryPins": {"yt-dlp": "2026.07.04"}})
+            config = FakeConfig({"ManagedBinaryPins": {"yt-dlp": "2026.10.26"}})
 
             def rows(installed):
                 with mock.patch.object(ad, "managed_binary_paths",
@@ -2216,10 +2217,10 @@ class ManagedBinaryPinTests(unittest.TestCase):
                     return {row["name"]: row
                             for row in ad.managed_binary_inventory(config)}
 
-            not_yet = rows("2026.08.19")
-            self.assertEqual(not_yet["yt-dlp"]["pinned"], "2026.07.04")
+            not_yet = rows("2026.12.13")
+            self.assertEqual(not_yet["yt-dlp"]["pinned"], "2026.10.26")
             self.assertEqual(not_yet["yt-dlp"]["sha256"], "")
-            arrived = rows("2026.07.04")
+            arrived = rows("2026.10.26")
             self.assertEqual(arrived["yt-dlp"]["sha256"], ad._compute_sha256(path))
 
     def test_every_rollbackable_binary_has_a_path_that_retains_a_copy(self):
@@ -2249,15 +2250,15 @@ class ManagedBinaryPinTests(unittest.TestCase):
         ran = []
         config = FakeConfig({
             "AutoUpdateYtDlp": True,
-            "ManagedBinaryPins": {"yt-dlp": "2026.07.04"},
+            "ManagedBinaryPins": {"yt-dlp": "2026.10.26"},
         })
-        with mock.patch.object(ad, "get_ytdlp_version", return_value="2026.07.04"), \
+        with mock.patch.object(ad, "get_ytdlp_version", return_value="2026.10.26"), \
                 mock.patch.object(ad, "should_check_ytdlp_update",
                                   side_effect=lambda *_a, **_k: ran.append(1) or True):
             ad.maybe_auto_update_ytdlp(config)
         self.assertEqual(ran, [], "a satisfied pin must not reach the throttle")
 
-        with mock.patch.object(ad, "get_ytdlp_version", return_value="2026.08.19"), \
+        with mock.patch.object(ad, "get_ytdlp_version", return_value="2026.12.13"), \
                 mock.patch.object(ad, "should_check_ytdlp_update",
                                   side_effect=lambda *_a, **_k: ran.append(1) or False):
             ad.maybe_auto_update_ytdlp(config)
@@ -2277,7 +2278,7 @@ class ManagedBinaryPinTests(unittest.TestCase):
             active = Path(tmpdir) / "yt-dlp.exe"
             backup = Path(tmpdir) / "yt-dlp.rollback.exe"
             active.write_bytes(b"new" + b"\0" * (2 * 1024 * 1024))
-            versions = {str(active): "2026.08.19", str(backup): "2026.07.04"}
+            versions = {str(active): "2026.12.13", str(backup): "2026.10.26"}
 
             def probe(name, path=None):
                 return versions.get(str(path or active), "")
@@ -2295,13 +2296,13 @@ class ManagedBinaryPinTests(unittest.TestCase):
                 backup.write_bytes(b"old" + b"\0" * (2 * 1024 * 1024))
                 with mock.patch.object(ad, "probe_managed_binary_version",
                                        side_effect=probe):
-                    versions[str(active)] = "2026.07.04"
+                    versions[str(active)] = "2026.10.26"
                     result = ad.rollback_managed_binary(config, "yt-dlp")
             self.assertTrue(result["ok"], result)
-            self.assertEqual(result["version"], "2026.07.04")
+            self.assertEqual(result["version"], "2026.10.26")
             self.assertEqual(active.read_bytes(), backup.read_bytes())
             self.assertEqual(
-                stored["ManagedBinaryPins"], {"yt-dlp": "2026.07.04"})
+                stored["ManagedBinaryPins"], {"yt-dlp": "2026.10.26"})
 
     def test_retaining_a_rollback_copy_survives_a_missing_binary(self):
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -2319,19 +2320,19 @@ class ManagedBinaryPinTests(unittest.TestCase):
             loose = Path(tmpdir) / "ffmpeg.exe"
             pinned.write_bytes(b"pinned" + b"\0" * (2 * 1024 * 1024))
             loose.write_bytes(b"loose" + b"\0" * (2 * 1024 * 1024))
-            config = FakeConfig({"ManagedBinaryPins": {"yt-dlp": "2026.07.04"}})
+            config = FakeConfig({"ManagedBinaryPins": {"yt-dlp": "2026.10.26"}})
             with mock.patch.object(ad, "managed_binary_paths",
                                    return_value={"yt-dlp": pinned, "ffmpeg": loose}), \
                     mock.patch.object(ad, "probe_managed_binary_version",
                                       side_effect=lambda name, path=None: (
-                                          "2026.07.04" if name == "yt-dlp" else "8.1.2")), \
+                                          "2026.10.26" if name == "yt-dlp" else "9.0.3")), \
                     mock.patch.object(ad, "managed_binary_rollback_path",
                                       return_value=None):
                 rows = {row["name"]: row
                         for row in ad.managed_binary_inventory(config)}
             self.assertEqual(
                 rows["yt-dlp"]["sha256"], ad._compute_sha256(pinned))
-            self.assertEqual(rows["yt-dlp"]["pinned"], "2026.07.04")
+            self.assertEqual(rows["yt-dlp"]["pinned"], "2026.10.26")
             self.assertEqual(rows["ffmpeg"]["sha256"], "")
             self.assertEqual(set(rows), set(ad.MANAGED_BINARY_NAMES))
 
@@ -2347,12 +2348,12 @@ class ManagedBinaryPinTests(unittest.TestCase):
             self.assertEqual(
                 set(window.managed_pin_rows), set(ad.MANAGED_BINARY_NAMES))
             window._apply_managed_binaries([
-                {"name": "yt-dlp", "installed": "2026.08.19",
-                 "pinned": "", "rollback": "2026.07.04"},
+                {"name": "yt-dlp", "installed": "2026.12.13",
+                 "pinned": "", "rollback": "2026.10.26"},
                 {"name": "deno", "installed": "", "pinned": "", "rollback": ""},
             ])
             ytdlp = window.managed_pin_rows["yt-dlp"]
-            self.assertIn("2026.08.19", ytdlp["installed"].text())
+            self.assertIn("2026.12.13", ytdlp["installed"].text())
             self.assertTrue(ytdlp["rollback"].isEnabled())
             self.assertFalse(window.managed_pin_rows["deno"]["rollback"].isEnabled())
 
@@ -2362,9 +2363,9 @@ class ManagedBinaryPinTests(unittest.TestCase):
                 or {"ok": True, "name": name, "version": version,
                     "message": "pinned"}
             )
-            ytdlp["field"].setText("2026.07.04")
+            ytdlp["field"].setText("2026.10.26")
             ytdlp["pin"].click()
-            self.assertEqual(applied, [("yt-dlp", "2026.07.04")])
+            self.assertEqual(applied, [("yt-dlp", "2026.10.26")])
             self.assertEqual(ytdlp["pin"].text(), "Unpin")
 
             # The button now reads Unpin, so pressing it clears the pin
@@ -2547,7 +2548,7 @@ class YtDlpPinFloorTests(unittest.TestCase):
                 self.assertIn(ad.YTDLP_SECURITY_MIN_VERSION, decision['message'])
 
     def test_the_floor_itself_and_later_releases_are_accepted(self):
-        for version in (ad.YTDLP_SECURITY_MIN_VERSION, '2026.7.4', '2026.08.19',
+        for version in (ad.YTDLP_SECURITY_MIN_VERSION, '2026.11.3', '2026.12.13',
                         '2027.01.01'):
             with self.subTest(version=version):
                 decision = ad.evaluate_binary_pin('yt-dlp', version)
@@ -2566,9 +2567,12 @@ class YtDlpPinFloorTests(unittest.TestCase):
             r'2026\.7\.4 fixed CVE-2026-55404',
             'requirements.txt must keep naming the release the floor is set to',
         )
-        self.assertEqual(
+        # The floor has since risen past that release for the brotli and
+        # certifi fixes; requirements.txt names the managed floor too.
+        self.assertGreaterEqual(
             ad._compare_semver(ad.YTDLP_SECURITY_MIN_VERSION, '2026.7.4'), 0
         )
+        self.assertIn(ad.YTDLP_SECURITY_MIN_VERSION, requirements)
 
     def test_a_rollback_below_the_floor_is_refused_before_anything_is_copied(self):
         # The floor blocked naming an old yt-dlp but not installing one:
@@ -2642,7 +2646,7 @@ class YtDlpPinFloorTests(unittest.TestCase):
             backup = Path(tmpdir) / "yt-dlp.rollback.exe"
             active.write_bytes(b"current" + b"\0" * (2 * 1024 * 1024))
             backup.write_bytes(b"retained" + b"\0" * (2 * 1024 * 1024))
-            retained = "2026.08.19"
+            retained = "2026.12.13"
             stored = {}
 
             class PinConfig(FakeConfig):
@@ -2675,11 +2679,11 @@ class YtDlpPinFloorTests(unittest.TestCase):
         # the published release, which is at or above the floor by definition,
         # while raising would freeze it at a version nobody chose.
         config = FakeConfig({'ManagedBinaryPins': {
-            'yt-dlp': '2026.06.09', 'ffmpeg': '8.1.2',
+            'yt-dlp': '2026.06.09', 'ffmpeg': '9.0.3',
         }})
         active = ad.active_managed_binary_pins(config)
         self.assertNotIn('yt-dlp', active)
-        self.assertEqual(active.get('ffmpeg'), '8.1.2')
+        self.assertEqual(active.get('ffmpeg'), '9.0.3')
         self.assertEqual(ad.managed_binary_pin_for(config, 'yt-dlp'), '')
 
     def test_an_installed_below_floor_ytdlp_blocks_the_preflight(self):
@@ -2716,11 +2720,16 @@ class YtDlpPinFloorTests(unittest.TestCase):
         self.assertIn(health.YTDLP_SECURITY_MIN_VERSION, check["message"])
 
         # At the floor and fresh is ok; at the floor and old is the ordinary
-        # staleness warning, not an error.
-        at_floor = freshness(health.YTDLP_SECURITY_MIN_VERSION, date(2026, 7, 5))
+        # staleness warning, not an error. Dated from the floor itself so a
+        # raised floor never lands after the simulated clock.
+        floor_day = date(*(int(part) for part in
+                           health.YTDLP_SECURITY_MIN_VERSION.split(".")))
+        at_floor = freshness(health.YTDLP_SECURITY_MIN_VERSION,
+                             floor_day + timedelta(days=1))
         self.assertEqual(at_floor["status"], "ok")
         self.assertFalse(at_floor["details"]["belowSecurityFloor"])
-        stale = freshness(health.YTDLP_SECURITY_MIN_VERSION, date(2026, 9, 5))
+        stale = freshness(health.YTDLP_SECURITY_MIN_VERSION,
+                          floor_day + timedelta(days=63))
         self.assertEqual(stale["status"], "warning")
         self.assertFalse(stale["details"]["belowSecurityFloor"])
 
@@ -2751,7 +2760,7 @@ class YtDlpPinFloorTests(unittest.TestCase):
         # its floor saw the readiness panel go red with no matching detail on
         # the page that offers Pin and Rollback.
         self.assertTrue(ad._managed_binary_below_floor("yt-dlp", "2026.06.09"))
-        self.assertFalse(ad._managed_binary_below_floor("yt-dlp", "2026.08.19"))
+        self.assertFalse(ad._managed_binary_below_floor("yt-dlp", "2026.12.13"))
         self.assertFalse(
             ad._managed_binary_below_floor("yt-dlp", ad.YTDLP_SECURITY_MIN_VERSION)
         )
@@ -2762,7 +2771,7 @@ class YtDlpPinFloorTests(unittest.TestCase):
         # A snapshot-shaped ffmpeg version carries no semver, and the decision
         # is reused rather than recompared, so it is judged by its build date.
         self.assertFalse(
-            ad._managed_binary_below_floor("ffmpeg", "N-126229-gf101fce22d-20260820")
+            ad._managed_binary_below_floor("ffmpeg", "N-126229-gf101fce22d-20261120")
         )
         self.assertTrue(
             ad._managed_binary_below_floor("ffmpeg", "N-100000-gaaaaaaaaa-20200101")
@@ -3267,7 +3276,11 @@ class DatedFixtureShelfLifeTests(unittest.TestCase):
         # because the helper's whole job is to have no shelf life.
         for offset in (0, 1, 30, 365, 3650):
             with self.subTest(days_ahead=offset):
-                simulated = date(2026, 9, 4) + timedelta(days=offset)
+                # Start at the yt-dlp floor: a day before it the helper's
+                # version is below the floor, which is an error, not age.
+                simulated = date(*(int(part) for part in
+                                   ad.YTDLP_SECURITY_MIN_VERSION.split("."))
+                                 ) + timedelta(days=offset)
                 check = next(
                     item
                     for item in ad.evaluate_preflight_checks(

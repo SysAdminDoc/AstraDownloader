@@ -2063,7 +2063,7 @@ runtime = health.evaluate_javascript_runtime(
     "deno",
     "/tools/deno",
     "test",
-    runner=lambda args, timeout: "deno 2.8.1" if "--version" in args else "READY",
+    runner=lambda args, timeout: "deno 2.9.8" if "--version" in args else "READY",
     marker="READY",
 )
 assert runtime["supported"] and runtime["ejsReady"]
@@ -2806,9 +2806,9 @@ else:
         self.assertEqual(fresh['buildDate'], '2026-06-18')
 
     def test_ffmpeg_probe_is_configured_with_the_security_floor(self):
-        self.assertEqual(ad._FFMPEG_MIN_VERSION, "8.1.2")
-        self.assertEqual(ad._FFMPEG_MIN_SNAPSHOT_DATE, "2026-06-17")
-        self.assertGreaterEqual(ad._FFMPEG_MIN_MAJOR, 8)
+        self.assertEqual(ad._FFMPEG_MIN_VERSION, "9.0.3")
+        self.assertEqual(ad._FFMPEG_MIN_SNAPSHOT_DATE, "2026-11-07")
+        self.assertGreaterEqual(ad._FFMPEG_MIN_MAJOR, 9)
 
     def test_routes_module_owns_injected_wsgi_backend_selection_and_teardown(self):
         import routes
@@ -3510,7 +3510,7 @@ class PreflightHealthTests(unittest.TestCase):
     @staticmethod
     def _base(**overrides):
         values = {
-            'ytdlp_version': '2026.08.01',
+            'ytdlp_version': '2026.10.26',
             'ffmpeg_capabilities': {
                 'current': True,
                 'filterCheck': True,
@@ -3520,7 +3520,7 @@ class PreflightHealthTests(unittest.TestCase):
             'sign_in_entries': [],
             'github_api_budget': {'remaining': 20, 'limit': 60},
             'po_token_provider': None,
-            'now': '2026-08-11',
+            'now': '2026-11-05',
         }
         values.update(overrides)
         return ad.evaluate_preflight_checks(**values)
@@ -3533,9 +3533,11 @@ class PreflightHealthTests(unittest.TestCase):
         # only problem is age. It used to pin 2026.06.01, which now also sits
         # below the yt-dlp security floor and so reports `error` for a
         # different and stricter reason. The floor case is covered separately;
-        # the assertion here is unchanged.
+        # the assertion here is unchanged. The 2026.10.26 floor moved the
+        # fixture again, to the floor release 38 days old.
         check = self._check(
-            self._base(ytdlp_version='2026.07.04'), 'ytdlp-freshness'
+            self._base(ytdlp_version='2026.10.26', now='2026-12-03'),
+            'ytdlp-freshness',
         )
         self.assertEqual(check['status'], 'warning')
         self.assertEqual(check['action'], 'refresh-ytdlp')
