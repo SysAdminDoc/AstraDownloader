@@ -19,10 +19,6 @@ ID scheme: `AD-nn`, continue sequentially from the highest ID ever used, retired
   Complexity: M
 
 ### P3
-- [ ] P3 | AD-166 | Whisper follow-ups from the 2026-10-09 review
-  Why: (a) An unknown language is skipped for the next listed one instead of `auto`, and YouTube's `fil` isn't mapped to `tl`. (b) The startup leftover sweep runs under `--visual-smoke`, which skips the single-instance guard. (c) The held model blocks a same-name model re-fetch for the whole transcription. (d) A subtitle retry with nothing to do ends complete at 0%.
-  Acceptance: each of (a) to (d) fixed or covered by a test that fails on today's code.
-  Where: `astra_downloader/download.py` (`subtitle_language_for_transcription` and `_run_local_subtitles`) and `astra_downloader/astra_downloader.py` `main`.
 - [ ] P3 | AD-168 | Say when a format's size is an estimate
   Why: `/formats` folds yt-dlp's `filesize_approx` into `filesize`, so Astra Deck's "approximate" marker never shows and an estimated size reads as exact.
   Acceptance: WHEN a format has only `filesize_approx`, `/formats` SHALL say so in its own field while `filesize` keeps its current value for older clients. The app's own format list should mark it the same way.

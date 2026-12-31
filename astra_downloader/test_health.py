@@ -1919,6 +1919,40 @@ class WhisperRuntimeProvisioningTests(unittest.TestCase):
             source.index("MainWindow("),
         )
 
+    def test_only_the_copy_holding_the_guard_sweeps_the_install_folder(self):
+        # Both sweeps ran before the single-instance guard, so a second launch
+        # handing off a link, or a visual smoke render, deleted the running
+        # copy's in-progress update and Whisper setup files.
+        class StopAfterGuard(Exception):
+            pass
+
+        for label, args, lock, swept in (
+            ("second launch", [], ad.INSTANCE_ALREADY_RUNNING, False),
+            ("visual smoke", ["--visual-smoke"], object(), False),
+            ("first launch", [], object(), True),
+        ):
+            with self.subTest(label), \
+                    mock.patch.object(ad.sys, "argv", ["AstraDownloader.exe", *args]), \
+                    mock.patch.object(ad, "REVIEW_ROOT", None), \
+                    mock.patch.object(ad, "is_frozen_app", return_value=False), \
+                    mock.patch.object(ad, "seed_log_ring"), \
+                    mock.patch.object(ad, "enable_native_crash_trace"), \
+                    mock.patch.object(ad, "_reconcile_stale_companion_activation"), \
+                    mock.patch.object(ad, "log_update_recovery_status"), \
+                    mock.patch.object(ad, "write_persistent_log"), \
+                    mock.patch.object(ad, "check_single_instance", return_value=lock) as guard, \
+                    mock.patch.object(ad, "set_app_user_model_id", side_effect=StopAfterGuard), \
+                    mock.patch.object(ad, "cleanup_update_scratch_files") as update_sweep, \
+                    mock.patch.object(ad, "sweep_whisper_setup_leftovers") as whisper_sweep:
+                if lock is ad.INSTANCE_ALREADY_RUNNING:
+                    ad.main()
+                else:
+                    with self.assertRaises(StopAfterGuard):
+                        ad.main()
+                self.assertEqual(guard.called, label != "visual smoke")
+                self.assertEqual(update_sweep.called, swept)
+                self.assertEqual(whisper_sweep.called, swept)
+
     def test_uninstall_removes_setup_leftovers_too(self):
         token = "0123456789abcdef0123456789abcdef"
         with mock.patch.object(ad, "WHISPER_BIN_DIR", Path("C:/state/whisper")):

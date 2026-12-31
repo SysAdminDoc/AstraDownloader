@@ -27,6 +27,10 @@ repository's git log.
 
 ### Fixed
 
+- Local subtitles no longer force the next language on your subtitle list when Whisper doesn't know the first one. Forcing it turned the transcript into a translation, so Whisper now detects the language instead. A list entry like `en.*` counts as English, and YouTube's Filipino (`fil`) maps to the Tagalog Whisper knows.
+- Opening Astra while it was already running, from a browser link or a taskbar task, could delete the running copy's half-downloaded app or yt-dlp update and its Whisper setup files before it handed the link over. Only the copy that's actually running cleans those up now.
+- Re-downloading a damaged Whisper model failed while a transcription was running, because Astra kept the old file open until the transcription finished. It lets go as soon as whisper.cpp has loaded the model.
+- A finished video whose subtitle retry had nothing left to do, or failed early, showed 0% in the list. It shows 100% now.
 - A whisper.cpp update only reached installs whose copy had stopped working. With local subtitles on, Astra now updates a working older copy the next time it starts and keeps the old one for **Roll back**. If the download fails, it carries on with the copy it has. A copy you rolled back to stays put.
 - Choosing Register on the Browser extension page no longer drops an extension that paired on its own while the page was open. The saved list keeps any ID the field never showed.
 - Unticking every SponsorBlock category now means none. It used to save as every category, so there was no way to keep SponsorBlock on with nothing removed.

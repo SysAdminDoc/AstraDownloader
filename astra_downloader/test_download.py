@@ -8134,8 +8134,18 @@ class LocalSubtitleGenerationTests(unittest.TestCase):
         self.assertEqual(
             ad.subtitle_language_for_transcription({"SubLangs": "und,fr"}), "fr"
         )
+        # An unknown first language means detection, not the next language on
+        # the list: forcing English on a video in another language translates
+        # it. A --sub-langs regex still names its language.
+        for raw, expected in (("xx,en", "auto"), ("en.*,ja", "en"), ("en-orig", "en")):
+            with self.subTest(raw=raw):
+                self.assertEqual(
+                    ad.subtitle_language_for_transcription({"SubLangs": raw}),
+                    expected,
+                )
         # Codes YouTube still uses map to whisper.cpp's own names.
-        for raw, expected in (("eng", "en"), ("iw", "he"), ("jv", "jw"), ("yue", "yue")):
+        for raw, expected in (("eng", "en"), ("iw", "he"), ("jv", "jw"), ("yue", "yue"),
+                              ("fil", "tl")):
             with self.subTest(raw=raw):
                 self.assertEqual(
                     ad.subtitle_language_for_transcription({"SubLangs": raw}),
@@ -8319,6 +8329,54 @@ class LocalSubtitleGenerationTests(unittest.TestCase):
             self.assertEqual(download.status, "complete")
             self.assertEqual(download.progress, 100.0)
             self.assertEqual(list(root.glob(".clip*")), [])
+
+    def test_the_model_hold_ends_once_whisper_has_loaded_it(self):
+        # The hold lasted the whole transcription, so a re-fetch of the same
+        # model couldn't replace the file until a long video finished.
+        replaced = []
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            media = root / "clip.mp4"
+            media.write_bytes(b"media")
+            model = root / "ggml-tiny-q5_1.bin"
+            model.write_bytes(b"model")
+            whisper = root / "whisper-cli.exe"
+            whisper.write_bytes(b"runtime")
+
+            def try_replace():
+                fresh = root / "fresh.bin"
+                fresh.write_bytes(b"fresh model")
+                try:
+                    os.replace(fresh, model)
+                except PermissionError:
+                    return False
+                return True
+
+            class LoadingProcess(self._TranscriptProcess):
+                def __init__(self, args, **kwargs):
+                    super().__init__(args, **kwargs)
+                    if "-osrt" in self.args:
+                        self.stdout = self._lines()
+
+                @staticmethod
+                def _lines():
+                    yield "whisper_model_load: loading model\n"
+                    replaced.append(try_replace())
+                    yield "system_info: n_threads = 2 / 8 | AVX = 1\n"
+                    replaced.append(try_replace())
+
+            config, download = self._download(media)
+            manager = ad.DownloadManager(config=FakeConfig(config), history=FakeHistory())
+            with mock.patch.object(ad, "WHISPER_MODEL_PATH", model), \
+                    mock.patch.object(ad, "WHISPER_MODEL_MIN_BYTES", 1), \
+                    mock.patch.object(ad, "WHISPER_BIN_PATH", whisper), \
+                    mock.patch.object(ad, "WHISPER_BIN_MIN_BYTES", 1), \
+                    mock.patch.object(ad, "probe_whisper_runtime", return_value={"usable": True}), \
+                    mock.patch.object(ad, "FFMPEG_PATH", root / "ffmpeg.exe"), \
+                    mock.patch.object(ad, "spawn_media_process", LoadingProcess):
+                self.assertTrue(manager._run_local_subtitles(download, config))
+            self.assertEqual(replaced, [False, True])
+            self.assertEqual(model.read_bytes(), b"fresh model")
 
     def test_the_bar_moves_while_ffmpeg_prepares_the_audio(self):
         # ffmpeg reports elapsed time, never a percentage, so the bar used to
@@ -8759,6 +8817,8 @@ class SubtitleRetryTests(unittest.TestCase):
             download.filename = str(media)
             download.status = "queued"
             download.subtitle_retry = True
+            # retry() starts the bar over, and a skip left it there.
+            download.progress = 0.0
             manager = ad.DownloadManager(
                 config=FakeConfig({"GenerateSubtitles": True}),
                 history=FakeHistory(),
@@ -8772,6 +8832,7 @@ class SubtitleRetryTests(unittest.TestCase):
             manager._worker_entry(download)
 
             self.assertEqual(download.status, "complete")
+            self.assertEqual(download.progress, 100.0)
             self.assertNotIn("stopped before reporting", download.error)
             self.assertFalse(download.subtitle_retry)
 

@@ -2709,9 +2709,11 @@ WHISPER_LANGUAGE_CODES = frozenset({
 })
 # Codes YouTube and ISO still use for a language whisper.cpp knows under
 # another name: the retired ISO 639-1 codes, Javanese's real code against
-# whisper.cpp's `jw`, Bokmal, and English's three-letter form.
+# whisper.cpp's `jw`, Bokmal, English's three-letter form, and YouTube's
+# Filipino, which whisper.cpp lists as Tagalog.
 WHISPER_LANGUAGE_ALIASES = {
     'iw': 'he', 'in': 'id', 'ji': 'yi', 'jv': 'jw', 'nb': 'no', 'eng': 'en',
+    'fil': 'tl',
 }
 
 
@@ -2728,15 +2730,20 @@ def subtitle_language_for_transcription(config):
     raw = read('SubLangs') if callable(read) else ''
     for candidate in str(raw or '').split(','):
         code = candidate.strip().lower().replace('_', '-')
-        if not code:
+        # `all`, `und` and yt-dlp's `-live_chat` exclusion are not languages
+        # and fall through.
+        if not code or code.startswith('-') or code in ('all', 'und'):
             continue
-        # Whisper's filter accepts ISO language codes, not yt-dlp's regional
-        # subtitle variants. The base code is the useful, deterministic
-        # interpretation for values such as ``zh-Hans``. `all`, `und` and
-        # yt-dlp's `-live_chat` exclusion are not languages and fall through.
-        base = _whisper_language_code(code.split('-', 1)[0])
-        if base:
-            return base
+        # whisper.cpp takes ISO codes, not yt-dlp's regional variants or the
+        # regexes --sub-langs accepts, so the leading letters are the
+        # deterministic reading of ``zh-Hans``, ``en-orig`` or ``en.*``.
+        letters = re.match(r'[a-z]+', code)
+        if not letters:
+            continue
+        # The first language named is the one the video is most likely in.
+        # Forcing the next one on the list when whisper.cpp doesn't know it
+        # turns the transcript into a translation, so detection wins instead.
+        return _whisper_language_code(letters.group(0)) or 'auto'
     return 'auto'
 
 
@@ -6306,6 +6313,9 @@ class DownloadManagerCore:
         if dl.status == 'cancelled':
             return
         dl.status = 'complete'
+        # The media is finished whatever happened to its subtitles. A subtitle
+        # retry starts the bar at 0, so one that failed early read 0%.
+        dl.progress = 100.0
         apply_download_failure_classification(
             dl, error_code, error=error, advice=advice,
         )
@@ -6334,10 +6344,12 @@ class DownloadManagerCore:
             # The media was finished before this step began. A skip (subtitles
             # turned off, the video moved, an .srt appeared while waiting)
             # returns with `transcribing`, or `downloading` on a subtitle
-            # retry, and the worker cleanup would turn that into a failure.
+            # retry, and the worker cleanup would turn that into a failure. A
+            # retry starts the bar at 0, so a skip has to fill it.
             with self._lock:
                 if dl.status in DOWNLOAD_RUNNING_STATES:
                     dl.status = 'complete'
+                    dl.progress = 100.0
 
     def _run_local_subtitles_impl(self, dl, effective_config):
         """Transcribe a successful video into an atomic SRT sidecar.
@@ -6351,20 +6363,29 @@ class DownloadManagerCore:
             return True
 
         model_path = Path(self._dependencies['WHISPER_MODEL_PATH']())
-        # Hold the model open until whisper-cli is done with it. Saving another
+        # Hold the model open until whisper-cli has loaded it. Saving another
         # model in Settings retires this one as soon as the new one verifies,
         # which can land during the audio step, before whisper-cli opens it.
         # Windows refuses to delete an open file, so the retirement leaves it
-        # for the next setup run, as it already does for a locked model.
+        # for the next setup run, as it already does for a locked model. Once
+        # whisper-cli has the model in memory the hold only blocked a re-fetch
+        # of the same file for the rest of the transcription, so it ends there.
         try:
-            model_hold = open(model_path, 'rb')
+            held = {'file': open(model_path, 'rb')}
         except OSError:
-            model_hold = None
+            held = {'file': None}
+        model_was_held = held['file'] is not None
+
+        def release_model():
+            model_hold, held['file'] = held['file'], None
+            if model_hold is not None:
+                model_hold.close()
+
         try:
             model_state = self._dependencies['managed_binary_state'](
                 model_path, self._dependencies['WHISPER_MODEL_MIN_BYTES']()
             )
-            if model_hold is None or model_state != 'ok':
+            if not model_was_held or model_state != 'ok':
                 self._mark_transcription_failure(
                     dl,
                     'transcription-model-missing',
@@ -6373,14 +6394,19 @@ class DownloadManagerCore:
                 )
                 return False
             return self._transcribe_with_held_model(
-                dl, effective_config, model_path
+                dl, effective_config, model_path, release_model=release_model,
             )
         finally:
-            if model_hold is not None:
-                model_hold.close()
+            release_model()
 
-    def _transcribe_with_held_model(self, dl, effective_config, model_path):
-        """Prepare the audio and run whisper-cli with a model kept open."""
+    def _transcribe_with_held_model(self, dl, effective_config, model_path,
+                                    release_model=None):
+        """Prepare the audio and run whisper-cli with a model kept open.
+
+        ``release_model`` drops the hold once whisper-cli says it has loaded
+        the model: its ``system_info:`` line comes after the load returns,
+        and any progress line means it is already transcribing.
+        """
         whisper_path = Path(self._dependencies['WHISPER_BIN_PATH']())
         runtime = self._dependencies['probe_whisper_runtime'](
             whisper_path, self._dependencies['WHISPER_BIN_MIN_BYTES']()
@@ -6572,6 +6598,11 @@ class DownloadManagerCore:
                         progress = audio_progress(line)
                     else:
                         progress = parse_whisper_progress(line)
+                        if release_model is not None and (
+                            progress is not None
+                            or line.startswith(('system_info:', 'main: processing'))
+                        ):
+                            release_model()
                     if progress is not None:
                         if stage == 'whisper':
                             # Audio extraction is the first 20% of this

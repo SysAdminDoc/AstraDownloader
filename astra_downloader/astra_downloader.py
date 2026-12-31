@@ -9522,7 +9522,6 @@ def main():
     start_minimized = '-Background' in sys.argv or '--background' in sys.argv or startup_command == 'start'
     seed_log_ring()
     enable_native_crash_trace()
-    cleanup_update_scratch_files()
     _reconcile_stale_companion_activation()
     log_update_recovery_status()
 
@@ -9542,6 +9541,13 @@ def main():
         if lock is INSTANCE_ALREADY_RUNNING:
             write_persistent_log("Existing Astra Downloader instance accepted the launch request.")
             return
+        # Only the copy that holds the guard owns the install folder. These
+        # ran before it, so a second launch handing off a link, or a visual
+        # smoke render, deleted the running copy's in-progress update and
+        # Whisper setup files. Before any setup can start: a setup or update
+        # the last exit cut short leaves its downloads behind.
+        cleanup_update_scratch_files()
+        sweep_whisper_setup_leftovers()
 
     # Before the first window exists, and before the tray icon is created:
     # Windows binds an unpackaged process to a taskbar identity at first
@@ -9612,9 +9618,6 @@ def main():
     except OSError:
         # reason: the obsolete archive is optional and may already be removed
         pass
-    # Before any setup can start: a setup the last exit cut short leaves its
-    # downloads and half-extracted folders in the install folder.
-    sweep_whisper_setup_leftovers()
 
     start_min = start_minimized or config.get("StartMinimized", False)
     window = MainWindow(
