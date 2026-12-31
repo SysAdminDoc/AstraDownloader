@@ -60,7 +60,10 @@ __all__ = (
     "RESERVE_ALREADY_PRESENT",
     "RESERVE_RETRY_BACKOFF",
     "RESERVE_RETRY_EXHAUSTED",
+    "RESERVE_CANCELLED",
     "RESERVE_SAVE_FAILED",
+    "ARCHIVE_STATUSES",
+    "SUBSCRIPTION_CANCELLED_MESSAGE",
     "SubscriptionStore",
     "SubscriptionManager",
     "normalize_subscription_candidate",
@@ -102,12 +105,22 @@ RESERVE_OK = "reserved"
 RESERVE_ALREADY_PRESENT = "already-present"
 RESERVE_RETRY_BACKOFF = "retry-backoff"
 RESERVE_RETRY_EXHAUSTED = "retry-exhausted"
+# The user cancelled this item's download. Cancelling is a "no", so scans
+# leave it alone until the user forgets the archive entry.
+RESERVE_CANCELLED = "cancelled"
 # The preview's names for the archive outcomes a scan skips.
 _PREVIEW_ARCHIVE_REASONS = {
     RESERVE_ALREADY_PRESENT: "already-captured",
     RESERVE_RETRY_BACKOFF: "waiting-to-retry",
     RESERVE_RETRY_EXHAUSTED: "gave-up",
+    RESERVE_CANCELLED: "cancelled-earlier",
 }
+# Archive statuses. "skipped" is a cancelled download: settled like
+# "complete", never retried, and shown in History as cancelled.
+ARCHIVE_STATUSES = ("reserved", "queued", "complete", "skipped", "failed")
+SUBSCRIPTION_CANCELLED_MESSAGE = (
+    "Scans skip this item until you choose Allow again for it."
+)
 RESERVE_SAVE_FAILED = "save-failed"
 _TEXT_LIMIT = 500
 _ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,120}$")
@@ -214,7 +227,7 @@ def _archive_status_priority(entry):
     status = entry.get("status") if isinstance(entry, dict) else ""
     if status in {"reserved", "queued"}:
         return 2
-    if status == "complete":
+    if status in {"complete", "skipped"}:
         return 1
     return 0
 
@@ -623,7 +636,7 @@ class SubscriptionStore:
             if not key or not isinstance(value, dict):
                 continue
             status = self._clean(value.get("status"), "failed", 16)
-            if status not in {"reserved", "queued", "complete", "failed"}:
+            if status not in ARCHIVE_STATUSES:
                 status = "failed"
             entry = {
                 "url": self._clean(value.get("url"), "", 4096),
@@ -1142,7 +1155,9 @@ class SubscriptionStore:
         download_id = self._clean(download_id, "", 120)
         if not download_id:
             return 0
-        status = "complete" if status == "complete" else "failed"
+        # The download's status in, the archive's out. A cancelled download
+        # is the user's "no", which a retry must not overrule.
+        status = {"complete": "complete", "cancelled": "skipped"}.get(status, "failed")
         now = _finite_timestamp(now, self._clock()) or self._clock()
         with self._lock:
             matches = [
@@ -1176,6 +1191,9 @@ class SubscriptionStore:
                         entry["filePath"] = path
                     # A completed item is present again by definition.
                     entry["missingUpstream"] = False
+                elif status == "skipped":
+                    entry["nextRetryAt"] = None
+                    entry["upgradeTargetHeight"] = 0
                 else:
                     entry["attempts"] = max(
                         1, _safe_nonnegative_int(entry.get("attempts"))
@@ -1236,7 +1254,7 @@ class SubscriptionStore:
 
     def archive_summary(self):
         with self._lock:
-            counts = {"reserved": 0, "queued": 0, "complete": 0, "failed": 0}
+            counts = dict.fromkeys(ARCHIVE_STATUSES, 0)
             for entry in self._data["archive"].values():
                 status = entry.get("status")
                 if status in counts:
@@ -1416,6 +1434,8 @@ class SubscriptionStore:
         )
         if existing.get("status") in {"reserved", "queued", "complete"} and not upgrade:
             return RESERVE_ALREADY_PRESENT, 0
+        if existing.get("status") == "skipped":
+            return RESERVE_CANCELLED, 0
         if upgrade:
             # An upgrade is a fresh attempt at a video that already
             # succeeded, not a retry of a failure, so the attempt
@@ -1790,7 +1810,7 @@ class SubscriptionManager:
                 upgrade_height=self._upgrade_height(
                     subscription, key, candidate),
             )
-            if reserved in (RESERVE_ALREADY_PRESENT, RESERVE_RETRY_BACKOFF):
+            if reserved in (RESERVE_ALREADY_PRESENT, RESERVE_RETRY_BACKOFF, RESERVE_CANCELLED):
                 skipped += 1
                 continue
             if reserved == RESERVE_RETRY_EXHAUSTED:
@@ -2024,7 +2044,8 @@ class SubscriptionManager:
         the same evaluator a real scan uses. A video the filters pass is then
         checked against the archive read-only, because the scan skips one
         already captured (``already-captured``), waiting out a retry delay
-        (``waiting-to-retry``) or out of attempts (``gave-up``), and counting
+        (``waiting-to-retry``), out of attempts (``gave-up``) or cancelled
+        by the user (``cancelled-earlier``), and counting
         those would overstate what the scan queues. ``filters`` previews
         unsaved values from an editor; None uses the stored ones. Returns
         ``(result, error)``.
@@ -2094,10 +2115,16 @@ class SubscriptionManager:
         except Exception as error:  # noqa: BLE001
             self._logger(f"Could not read the delivered file path: {error}")
             file_path = ""
+        if status == "complete":
+            error = ""
+        elif status == "cancelled":
+            error = SUBSCRIPTION_CANCELLED_MESSAGE
+        else:
+            error = "Scheduled download failed."
         marked = self.store.mark_download(
             download_id,
             status,
-            error="Scheduled download failed." if status != "complete" else "",
+            error=error,
             delivered_height=delivered_height,
             file_path=file_path,
         )

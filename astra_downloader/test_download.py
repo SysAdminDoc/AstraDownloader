@@ -1374,6 +1374,17 @@ class DownloadManagerTests(unittest.TestCase):
         self.assertEqual(dl.status, "cancelled")
         self.assertIsNotNone(dl.finished_time)
 
+    def test_cancelling_a_download_before_launch_reports_it_finished(self):
+        # No worker runs for it, and a subscription's archive only hears about
+        # the cancel through this event.
+        manager = ad.DownloadManager(FakeConfig(), FakeHistory())
+        manager.download_completed = mock.Mock()
+        dl = ad.Download("pending", "https://example.com/pending")
+        manager.downloads[dl.id] = dl
+
+        self.assertTrue(manager.cancel(dl.id))
+        manager.download_completed.emit.assert_called_once_with(dl.id)
+
     def test_cleanup_old_uses_finished_time_not_start_time(self):
         manager = ad.DownloadManager(FakeConfig(), FakeHistory())
         now = time.time()

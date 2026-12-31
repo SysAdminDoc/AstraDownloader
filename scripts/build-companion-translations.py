@@ -88,6 +88,8 @@ CATALOGS = {
             "zuvor fehlgeschlagen, wartet auf neuen Versuch",
         "stopped retrying after repeated failures":
             "nach wiederholten Fehlern aufgegeben",
+        "cancelled earlier":
+            "zuvor abgebrochen",
         "Audio language":
             "Audiosprache",
         "Which audio track to download when a video has several. Automatic lets yt-dlp choose.":

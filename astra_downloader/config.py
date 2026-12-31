@@ -3547,7 +3547,10 @@ def _subscription_history_entries(archive_entries):
         status = clean_text(raw_entry.get("status"), "failed", 16).lower()
         if status == "reserved":
             status = "queued"
-        if status not in {"queued", "complete", "failed"}:
+        elif status == "skipped":
+            # The archive's word for a download the user cancelled.
+            status = "cancelled"
+        if status not in {"queued", "complete", "cancelled", "failed"}:
             status = "failed"
         row_id = clean_text(
             f"subscription:{archive_key}" if archive_key else f"subscription:{url}",

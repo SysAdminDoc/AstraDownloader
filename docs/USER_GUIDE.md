@@ -56,7 +56,7 @@ Optional local transcription uses a pinned multilingual Whisper model. Settings 
 
 For a media archive, enable the sidecars you need: info JSON, descriptions, thumbnails or Kodi/Jellyfin NFO files. Channel folders can include `tvshow.nfo` and `season.nfo`, but never the download folder itself. Each NFO Astra writes starts with a short comment line. Astra only updates NFOs that still have it, so delete that line from one you've edited and Astra won't overwrite it. NFOs saved by Jellyfin, tinyMediaManager or an older Astra version don't have the line and are left alone. Chapter splitting and starting a supported live stream from its beginning are separate options. A retry interval is available for scheduled live events.
 
-Subscriptions remember format, quality, audio mode, naming template and upgrade preferences. They scan while the application and scheduler are running; closing the app isn't a cloud scheduling service.
+Subscriptions remember format, quality, audio mode, naming template and upgrade preferences. They scan only while the app and its scheduler are running, so they stop when you close it. Cancelling a subscription download counts as a no, so later scans skip that item. Open the subscription's archive and choose **Allow again** on it to let the next scan fetch it.
 
 ## Sites, profiles and sign-ins
 

@@ -8287,6 +8287,9 @@ class DownloadManagerCore:
             self._sweep_download_intermediates(dl)
         self.progress_updated.emit()
         if not was_running:
+            # ...so say it finished here, or a subscription's archive keeps
+            # its claim until the next start calls it interrupted and retries.
+            self.download_completed.emit(dl.id)
             self._schedule()
         return True
 

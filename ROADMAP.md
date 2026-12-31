@@ -11,12 +11,6 @@ ID scheme: `AD-nn`, continue sequentially from the highest ID ever used, retired
 ### P1
 
 ### P2
-- [ ] P2 | AD-177 | A cancelled subscription item comes back on a later scan
-  Why: cancelling is the user saying no, but the archive records it as `failed` with "Scheduled download failed." and later scans try it again, up to three archive attempts in total.
-  Evidence: `astra_downloader/subscriptions.py` `mark_download` (`status = "complete" if status == "complete" else "failed"`) and `handle_download_completed`; `SubscriptionStore._claim_outcome` treats every status outside reserved, queued and complete as eligible, so a new `skipped` status alone would still be retried; `astra_downloader/config.py` `_subscription_history_entries` shows unknown statuses as `failed`; `astra_downloader/download.py` emits `download_completed` for a cancelled run; MeTube #1155 is the same bug.
-  Touches: `astra_downloader/subscriptions.py` (`mark_download`, `handle_download_completed`, `SubscriptionStore._claim_outcome`, the archive status set near line 626, `reconcile_downloads` for an item cancelled before launch), `astra_downloader/config.py` `_subscription_history_entries`, `astra_downloader/download.py` `cancel`, the "Forget this item" action in `astra_downloader/gui.py`, `astra_downloader/test_subscriptions.py`, `astra_downloader/test_config.py`.
-  Acceptance: a subscription download cancelled while running or while pending is archived as `skipped` with a cancel message and no `nextRetryAt`. After a reload, two later scans don't queue it, and History shows it as cancelled, not failed. "Forget this item" makes it eligible again. An existing archive with `failed` entries still loads.
-  Complexity: M
 - [ ] P2 | AD-167 | Pairing and launcher loose ends
   Why: Register on the Browser extension page writes the ID field outside `_EXTENSION_ID_SAVE_LOCK`, so it can drop an ID a route just paired; `write_native_host_launcher` uses a fixed `.tmp` name; unticking every SponsorBlock box saves "" (every category), so there's no way to pick none.
   Acceptance: each fixed, with a test.

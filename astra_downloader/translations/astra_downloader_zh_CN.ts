@@ -471,6 +471,10 @@
       <translation>stopped retrying after repeated failures</translation>
     </message>
     <message>
+      <source>cancelled earlier</source>
+      <translation>cancelled earlier</translation>
+    </message>
+    <message>
       <source>the filter took too long on this title</source>
       <translation>the filter took too long on this title</translation>
     </message>
@@ -485,6 +489,10 @@
     <message>
       <source>Archive action result</source>
       <translation>Archive action result</translation>
+    </message>
+    <message>
+      <source>Cancelled</source>
+      <translation>Cancelled</translation>
     </message>
     <message>
       <source>Forget this item so the next scan can fetch it again. The file already on disk is left alone.</source>
@@ -2885,10 +2893,6 @@
     <message>
       <source>Failed</source>
       <translation>Failed</translation>
-    </message>
-    <message>
-      <source>Cancelled</source>
-      <translation>Cancelled</translation>
     </message>
     <message>
       <source>More filters ({count})</source>

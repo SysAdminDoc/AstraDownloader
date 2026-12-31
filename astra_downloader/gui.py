@@ -1583,6 +1583,7 @@ class SubscriptionDeliveryDialog(QDialog):
             "already-captured": tr("already captured"),
             "waiting-to-retry": tr("failed earlier, waiting to retry"),
             "gave-up": tr("stopped retrying after repeated failures"),
+            "cancelled-earlier": tr("cancelled earlier"),
             "filter-timeout": tr("the filter took too long on this title"),
         }
         for item in skipped:
@@ -1666,7 +1667,8 @@ class SubscriptionArchiveDialog(QDialog):
         title = str(item.get("title") or item.get("url") or tr("(untitled)"))
         copy_layout.addWidget(make_label(title, "fieldLabel", word_wrap=True))
         status = str(item.get("status") or "")
-        detail = tr(status.title()) if status else ""
+        # "skipped" is how the archive records a cancelled download.
+        detail = tr("Cancelled") if status == "skipped" else (tr(status.title()) if status else "")
         if item.get("lastError"):
             detail = f"{detail} · {item['lastError']}".strip(" ·")
         copy_layout.addWidget(make_label(detail, "toolbarMeta", word_wrap=True))

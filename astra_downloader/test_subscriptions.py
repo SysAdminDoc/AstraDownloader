@@ -3,6 +3,7 @@
 import ast
 import contextlib
 import hashlib
+import importlib
 import inspect
 import io
 import re
@@ -767,6 +768,63 @@ class SubscriptionTests(unittest.TestCase):
             self.assertIsNotNone(entries[keys[0]]["completedAt"])
             self.assertEqual(entries[keys[1]]["status"], "queued")
             self.assertEqual(entries[keys[1]]["subscriptionId"], second["id"])
+
+    def test_a_cancelled_item_stays_skipped_until_it_is_allowed_again(self):
+        module = subscriptions_module()
+        config_module = importlib.import_module(
+            ad.SubscriptionStore.__module__.replace("subscriptions", "config"))
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "cancel.json"
+            store = self._store(path)
+            record, error = store.add_subscription("https://www.youtube.com/@astra-cancel")
+            self.assertIsNone(error)
+            statuses = {"dl_running": "cancelled", "dl_pending": "cancelled", "dl_broken": "failed"}
+            candidates = [
+                {"id": f"video-{name}", "url": f"https://www.youtube.com/watch?v=video-{name}",
+                 "title": name}
+                for name in ("running", "pending", "broken")
+            ]
+            keys = [ad.subscription_archive_key(candidate) for candidate in candidates]
+            for key, candidate, download_id in zip(keys, candidates, statuses):
+                self.assertEqual(store.reserve_archive(key, candidate, record["id"], now=1000),
+                                 module.RESERVE_OK)
+                self.assertTrue(store.mark_archive_queued(key, download_id, now=1000))
+            manager = ad.SubscriptionManager(
+                store=store,
+                probe=lambda _url: ([], None),
+                enqueue=lambda *_args: (None, "not used"),
+                status_reader=statuses.get,
+            )
+            for download_id in statuses:
+                self.assertEqual(manager.handle_download_completed(download_id), 1)
+
+            reloaded = self._store(path)
+            entries = reloaded.archive_entries()
+            for key in keys[:2]:
+                self.assertEqual(entries[key]["status"], "skipped")
+                self.assertIsNone(entries[key]["nextRetryAt"])
+                self.assertEqual(entries[key]["lastError"], module.SUBSCRIPTION_CANCELLED_MESSAGE)
+            self.assertEqual(entries[keys[2]]["status"], "failed")
+            self.assertIsNotNone(entries[keys[2]]["nextRetryAt"])
+            later = 1000 + 10 ** 7
+            for scan_time in (later, later + 3600):
+                self.assertEqual(
+                    reloaded.reserve_archive(keys[0], candidates[0], record["id"], now=scan_time),
+                    module.RESERVE_CANCELLED,
+                )
+            self.assertEqual(reloaded.peek_archive(keys[1], now=later), module.RESERVE_CANCELLED)
+            self.assertEqual(reloaded.archive_summary()["skipped"], 2)
+            rows = {row["archiveKey"]: row
+                    for row in config_module._subscription_history_entries(entries)}
+            self.assertEqual([rows[key]["status"] for key in keys],
+                             ["cancelled", "cancelled", "failed"])
+
+            forgotten, error = reloaded.forget_archive_entry(keys[0])
+            self.assertTrue(forgotten, error)
+            self.assertEqual(
+                reloaded.reserve_archive(keys[0], candidates[0], record["id"], now=later),
+                module.RESERVE_OK,
+            )
 
     def test_removed_subscription_can_be_restored_without_resetting_its_id(self):
         with tempfile.TemporaryDirectory() as tmp:

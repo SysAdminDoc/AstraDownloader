@@ -471,6 +471,10 @@
       <translation>nach wiederholten Fehlern aufgegeben</translation>
     </message>
     <message>
+      <source>cancelled earlier</source>
+      <translation>zuvor abgebrochen</translation>
+    </message>
+    <message>
       <source>the filter took too long on this title</source>
       <translation>der Filter brauchte für diesen Titel zu lange</translation>
     </message>
@@ -485,6 +489,10 @@
     <message>
       <source>Archive action result</source>
       <translation>Ergebnis der Archivaktion</translation>
+    </message>
+    <message>
+      <source>Cancelled</source>
+      <translation>Abgebrochen</translation>
     </message>
     <message>
       <source>Forget this item so the next scan can fetch it again. The file already on disk is left alone.</source>
@@ -2885,10 +2893,6 @@
     <message>
       <source>Failed</source>
       <translation>Fehlgeschlagen</translation>
-    </message>
-    <message>
-      <source>Cancelled</source>
-      <translation>Abgebrochen</translation>
     </message>
     <message>
       <source>More filters ({count})</source>
