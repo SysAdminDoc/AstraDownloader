@@ -5,6 +5,7 @@ their state from ``MainWindowCore`` and use these small, dependency-neutral
 builders for the common visual language.
 """
 
+import html
 import os
 import unicodedata
 
@@ -25,7 +26,7 @@ __all__ = (
     "filter_subscription_records", "format_duration", "human_status", "make_card",
     "make_divider", "make_empty_state", "make_label", "make_line_icon", "make_section_label",
     "line_icon_glyph", "make_stat", "make_state_label", "make_status_badge",
-    "make_vertical_divider",
+    "make_vertical_divider", "plain_tooltip",
     "announce_status", "show_tray_message", "history_file_state", "refresh_line_icons", "repolish", "sanitize_csv_cell",
     "short_error_text", "SHORT_ERROR_LIMIT", "sanitize_display_title",
     "break_long_words",
@@ -299,6 +300,20 @@ def make_label(text, class_name=None, word_wrap=False, status=False):
         label.setProperty("class", class_name)
     label.setWordWrap(word_wrap)
     return label
+
+
+def plain_tooltip(text):
+    """A tooltip that shows ``text`` exactly as written.
+
+    Qt renders any tooltip that looks like rich text as HTML, so a site
+    title or tool output reaching one could draw images, links or
+    formatting. Escaped inside a pre-wrap paragraph it keeps every
+    character and line break. Empty text stays empty, which clears it.
+    """
+    text = str(text or "")
+    if not text:
+        return ""
+    return "<p style='white-space:pre-wrap'>" + html.escape(text, quote=False) + "</p>"
 
 
 def make_section_label(text):

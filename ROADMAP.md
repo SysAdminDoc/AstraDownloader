@@ -27,12 +27,6 @@ ID scheme: `AD-nn`, continue sequentially from the highest ID ever used, retired
   Why: the downgrade check runs in the copy that was opened, so the fail-closed check added after 2.18.1 doesn't protect against an old download whose own probe times out. The installed app can't veto it today.
   Acceptance: an installed build newer than the copy asking it to close for setup SHALL refuse that request, or the old copy's replacement SHALL fail safely, with a test that drives the 2.18.1 shutdown request.
   Where: `astra_downloader/astra_downloader.py` instance command listener (`shutdown`), `astra_downloader/install_processes.py`.
-- [ ] P3 | AD-182 | Escape site text before it reaches a tooltip
-  Why: Qt renders any tooltip that looks like rich text as HTML, and the playlist review sets a site-controlled title as one.
-  Evidence: `astra_downloader/gui.py:1211` `lbl.setToolTip(item_title)`; Qt's QToolTip docs ("The tip can be any rich text formatted string"); ytDownloader GHSA-gfmj-7cr3-g3p3 is the same class of bug.
-  Touches: `astra_downloader/gui_support.py` (a plain-tooltip helper that escapes and wraps in `<p style='white-space:pre-wrap'>`), the playlist review and any tooltip built from yt-dlp output or file names in `astra_downloader/gui.py`, `astra_downloader/test_gui.py`.
-  Acceptance: a playlist item titled `<b>x</b><img src="C:/Windows/Web/Wallpaper/Windows/img0.jpg">` shows those characters literally in its tooltip.
-  Complexity: S
 - [ ] P3 | AD-184 | Run yt-dlp's onedir build to cut each spawn by about 0.7 seconds
   Why: the onefile `yt-dlp.exe` unpacks itself on every start. On the build PC `--version` took 1,198 to 1,469 ms against 445 to 627 ms for `yt-dlp_win.zip` (three runs each, 2026-12-31), and Astra spawns yt-dlp for every probe, download and subscription scan.
   Evidence: the timing above; yt-dlp's README lists `yt-dlp_win.zip` as "Unpackaged Windows (Win10+) x64 executable (no auto-update)"; yt-dlp-nightly-builds publishes the same zip. Today `--update-to` applies yt-dlp's `_update_spec` lock lines, and the zip has no updater, so Astra would have to read them itself.

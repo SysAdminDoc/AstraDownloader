@@ -7763,6 +7763,31 @@ class PlaylistStagingDialogTests(unittest.TestCase):
         finally:
             dialog.deleteLater()
 
+    def test_a_site_title_shows_literally_in_its_tooltip(self):
+        # Qt renders a tooltip that looks like rich text as HTML, and the
+        # title is whatever the site sent.
+        from PySide6.QtGui import QTextDocument
+        from PySide6.QtWidgets import QLabel
+
+        _get_qapp_or_skip(self)
+        title = '<b>x</b><img src="C:/Windows/Web/Wallpaper/Windows/img0.jpg">'
+        self._PREVIEW = dict(
+            type(self)._PREVIEW,
+            items=[{"index": 1, "id": "aaa", "title": title, "duration": 60}],
+        )
+        dialog = self._dialog()
+        try:
+            labels = [label for label in dialog.findChildren(QLabel)
+                      if label.text().startswith("#1")]
+            self.assertEqual(len(labels), 1)
+            shown = QTextDocument()
+            shown.setHtml(labels[0].toolTip())
+            self.assertEqual(shown.toPlainText(), title)
+            import gui_support
+            self.assertEqual(gui_support.plain_tooltip(""), "")
+        finally:
+            dialog.deleteLater()
+
     def test_a_per_item_edit_only_changes_that_item(self):
         _get_qapp_or_skip(self)
         dialog = self._dialog()

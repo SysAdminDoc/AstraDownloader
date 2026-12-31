@@ -43,6 +43,7 @@ repository's git log.
 
 - Astra now asks for newer versions of the tools it manages: yt-dlp 2026.10.26, FFmpeg 9.0.3 (or an FFmpeg master build from 2026-11-07 or later), Deno 2.9.8 and QuickJS 0.19.0. Each of those carries fixes for published security problems. Pinning an older version is refused with the minimum named, a pin saved before this update that's now too old is dropped, and an older QuickJS is replaced the next time Astra checks it.
 - The app ships urllib3 2.8.1, which fixes four security advisories urllib3 published in December. Qt moves to PySide6 6.12.1 and stays on the 6.12 line, the last one that supports Windows 10. The EXE is built with PyInstaller 6.22.3.
+- A playlist video's title, a tool's version and the text of a failed check now show exactly as written in their tooltips. Qt drew a tooltip that looked like HTML as HTML, so a site could put formatting or a local image into one.
 - The app's own updater checks a downloaded update before running any of it. Windows has to accept its signature, the signer has to be SignPath Foundation, and the file's version details have to name Astra Downloader at the release's version. A signed copy of Astra then refuses unsigned updates. An unsigned copy still takes an unsigned update so the first signed release can install. Refused updates are deleted and the reason goes in the log.
 
 ## [2.20.0] - 2026-12-23

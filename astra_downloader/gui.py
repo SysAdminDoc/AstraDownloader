@@ -118,6 +118,7 @@ try:
         format_duration, human_status, make_card, make_divider,
         make_empty_state, make_label, make_line_icon, make_section_label,
         make_stat, make_state_label, make_status_badge, make_vertical_divider,
+        plain_tooltip,
         refresh_line_icons, repolish, sanitize_csv_cell, set_gui_theme,
         short_error_text, show_tray_message, history_file_state,
         sanitize_display_title, break_long_words,
@@ -132,6 +133,7 @@ except ImportError:  # Flat source-path compatibility.
         format_duration, human_status, make_card, make_divider,
         make_empty_state, make_label, make_line_icon, make_section_label,
         make_stat, make_state_label, make_status_badge, make_vertical_divider,
+        plain_tooltip,
         refresh_line_icons, repolish, sanitize_csv_cell, set_gui_theme,
         short_error_text, show_tray_message, history_file_state,
         sanitize_display_title, break_long_words,
@@ -1214,7 +1216,7 @@ class PlaylistStagingDialog(QDialog):
         if description:
             cb.setAccessibleDescription(description)
         lbl = make_label(f"#{idx}  {item_title}", "fieldLabel", word_wrap=True)
-        lbl.setToolTip(item_title)
+        lbl.setToolTip(plain_tooltip(item_title))
         top.addWidget(lbl, 1)
         if archived:
             badge = make_label("In archive", "toolbarMeta")
@@ -2577,8 +2579,8 @@ class MainWindowCore(
                 value=tr(status_text),
             )
         )
-        detail.setToolTip(str(message or ""))
-        dot.setToolTip(str(message or ""))
+        detail.setToolTip(plain_tooltip(message))
+        dot.setToolTip(plain_tooltip(message))
         if action:
             self._preflight_actions[key] = str(action)
             # `tr()` around each literal, not around the lookup: the string
@@ -2911,7 +2913,7 @@ class MainWindowCore(
             repolish(row["installed"])
             # An ffmpeg master snapshot is longer than the column, so the
             # full string has to be readable somewhere.
-            row["installed"].setToolTip(installed)
+            row["installed"].setToolTip(plain_tooltip(installed))
             if not row["field"].hasFocus():
                 row["field"].setText(pinned)
             row["field"].setPlaceholderText(
