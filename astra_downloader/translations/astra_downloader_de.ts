@@ -827,6 +827,22 @@
       <translation>Erneuter Versuch eingereiht: {title}</translation>
     </message>
     <message>
+      <source>The downloads are done. The PC goes to sleep in {time}.</source>
+      <translation>Die Downloads sind fertig. Der PC wechselt in {time} in den Energiesparmodus.</translation>
+    </message>
+    <message>
+      <source>The downloads are done. The PC shuts down in {time}.</source>
+      <translation>Die Downloads sind fertig. Der PC fährt in {time} herunter.</translation>
+    </message>
+    <message>
+      <source>Could not put the PC to sleep: {error}</source>
+      <translation>Der PC konnte nicht in den Energiesparmodus wechseln: {error}</translation>
+    </message>
+    <message>
+      <source>Could not shut down the PC: {error}</source>
+      <translation>Der PC konnte nicht heruntergefahren werden: {error}</translation>
+    </message>
+    <message>
       <source>Download resumed.</source>
       <translation>Download fortgesetzt.</translation>
     </message>
@@ -1579,6 +1595,10 @@
       <translation>Anzeigen</translation>
     </message>
     <message>
+      <source>Downloads finished</source>
+      <translation>Downloads fertig</translation>
+    </message>
+    <message>
       <source>That file could not be moved to the Recycle Bin.</source>
       <translation>Diese Datei konnte nicht in den Papierkorb verschoben werden.</translation>
     </message>
@@ -2137,6 +2157,14 @@
     <message>
       <source>entries</source>
       <translation>Einträge</translation>
+    </message>
+    <message>
+      <source>The PC goes to sleep in one minute. Open Astra Downloader to cancel.</source>
+      <translation>Der PC wechselt in einer Minute in den Energiesparmodus. Öffnen Sie Astra Downloader, um abzubrechen.</translation>
+    </message>
+    <message>
+      <source>The PC shuts down in one minute. Open Astra Downloader to cancel.</source>
+      <translation>Der PC fährt in einer Minute herunter. Öffnen Sie Astra Downloader, um abzubrechen.</translation>
     </message>
     <message>
       <source>Could not preview playlist.</source>
@@ -2721,6 +2749,26 @@
     <message>
       <source>Running and pending downloads stored in the durable queue.</source>
       <translation>Laufende und ausstehende Downloads in der dauerhaften Warteschlange.</translation>
+    </message>
+    <message>
+      <source>When the downloads finish</source>
+      <translation>Wenn die Downloads fertig sind</translation>
+    </message>
+    <message>
+      <source>When done: Do nothing</source>
+      <translation>Danach: Nichts tun</translation>
+    </message>
+    <message>
+      <source>When done: Sleep</source>
+      <translation>Danach: Energie sparen</translation>
+    </message>
+    <message>
+      <source>When done: Shut down</source>
+      <translation>Danach: Herunterfahren</translation>
+    </message>
+    <message>
+      <source>Sleep or shut down the PC once the current downloads and any waiting retries finish, after a one-minute countdown you can cancel. It resets after it runs and when the app restarts.</source>
+      <translation>Den PC in den Energiesparmodus versetzen oder herunterfahren, sobald die laufenden Downloads und alle wartenden Wiederholungen fertig sind, nach einem einminütigen Countdown, den Sie abbrechen können. Die Auswahl wird danach und beim Neustart der App zurückgesetzt.</translation>
     </message>
     <message>
       <source>For a single protected link. Stored site credentials live under Sign-ins.</source>

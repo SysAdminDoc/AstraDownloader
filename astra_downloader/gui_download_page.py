@@ -562,6 +562,19 @@ class DownloadPageMixin:
         )
         toolbar.addWidget(self.queue_capacity_badge)
         toolbar.addStretch()
+        # Per session on purpose: it isn't saved, so a restart always comes
+        # back to Do nothing.
+        self.queue_when_done = ChoiceBox()
+        self.queue_when_done.setAccessibleName(tr("When the downloads finish"))
+        self.queue_when_done.addItem(tr("When done: Do nothing"), "")
+        self.queue_when_done.addItem(tr("When done: Sleep"), "sleep")
+        self.queue_when_done.addItem(tr("When done: Shut down"), "shutdown")
+        self.queue_when_done.setToolTip(tr(
+            "Sleep or shut down the PC once the current downloads and any waiting "
+            "retries finish, after a one-minute countdown you can cancel. It resets "
+            "after it runs and when the app restarts."
+        ))
+        toolbar.addWidget(self.queue_when_done)
         self.btn_queue_pause = self._make_tool_button(
             "Pause intake", "ghost"
         )
@@ -571,6 +584,26 @@ class DownloadPageMixin:
         self.btn_queue_pause.clicked.connect(self._toggle_queue_intake)
         toolbar.addWidget(self.btn_queue_pause)
         layout.addLayout(toolbar)
+
+        self.queue_when_done_notice = QWidget()
+        when_done_row = QHBoxLayout(self.queue_when_done_notice)
+        when_done_row.setContentsMargins(0, 0, 0, 0)
+        when_done_row.setSpacing(10)
+        self.queue_when_done_text = make_label("", "fieldHint", word_wrap=True)
+        self.queue_when_done_text.setProperty("tone", "warning")
+        when_done_row.addWidget(self.queue_when_done_text, 1)
+        self.btn_when_done_cancel = self._make_tool_button("Cancel", "primary")
+        self.btn_when_done_cancel.clicked.connect(self._cancel_when_done)
+        when_done_row.addWidget(self.btn_when_done_cancel)
+        self.queue_when_done_notice.hide()
+        layout.addWidget(self.queue_when_done_notice)
+        self._when_done_deadline = None
+        self._when_done_saw_work = False
+        self._power_action_result = None
+        self._when_done_timer = QTimer(self)
+        self._when_done_timer.setInterval(1000)
+        self._when_done_timer.timeout.connect(self._tick_when_done_countdown)
+        self.queue_when_done.currentIndexChanged.connect(self._when_done_changed)
 
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)

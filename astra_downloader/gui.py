@@ -901,6 +901,7 @@ _REQUIRED_MAIN_WINDOW_DEPENDENCIES = frozenset({
     'probe_whisper_runtime',
     'whisper_runtime_is_current',
     'release_install_lock_for',
+    'request_power_action',
     'WHISPER_MODELS',
     'whisper_model_status',
     '_build_wsgi_server',
@@ -5775,6 +5776,7 @@ class MainWindowCore(
         # Downloads tab
         downloads = self.dl_manager.snapshot()
         self._notify_completed_downloads(downloads)
+        self._check_when_done(downloads)
         active = [d for d in downloads if d.status in self._value('DOWNLOAD_RUNNING_STATES')]
         pending = [d for d in downloads if d.status in self._value('DOWNLOAD_PENDING_STATES')]
         # Every terminal status belongs here. A hardcoded tuple used to leave
@@ -7057,6 +7059,154 @@ class MainWindowCore(
             self._set_quick_download_status(message, "error")
             self._append_log(message)
 
+    # The "When done" countdown, in seconds, between the queue finishing and
+    # the PC sleeping or shutting down.
+    WHEN_DONE_COUNTDOWN_SECONDS = 60
+
+    def _when_done_action(self):
+        """What the "When done" choice asks for: "", "sleep" or "shutdown"."""
+        return str(self.queue_when_done.currentData() or "")
+
+    def _queue_has_unfinished_work(self, downloads=None):
+        """True while the queue holds work that will still run by itself.
+
+        Running and pending downloads, retries waiting out their delay and
+        subscription scans count. Paused downloads and ones waiting for a
+        sign-in wait on the user, so they don't keep the PC awake.
+        """
+        manager = self.dl_manager
+        if manager.active_count() or manager.waiting_retry_count():
+            return True
+        if downloads is None:
+            downloads = manager.snapshot()
+        running = self._value('DOWNLOAD_RUNNING_STATES')
+        if any(d.status == 'pending' or d.status in running for d in downloads):
+            return True
+        subscriptions = self._subscription_manager()
+        scanning = getattr(subscriptions, 'scan_in_progress', None)
+        return bool(callable(scanning) and scanning())
+
+    def _when_done_changed(self, _index=None):
+        self._when_done_saw_work = False
+        self._stop_when_done_countdown()
+        self._check_when_done()
+
+    def _check_when_done(self, downloads=None):
+        """Start the countdown once the work seen under the choice has finished.
+
+        The choice waits for work: picking Sleep with nothing queued does
+        nothing until a download starts and then finishes.
+        """
+        self._report_power_action_result()
+        if not self._when_done_action():
+            return
+        if self._queue_has_unfinished_work(downloads):
+            self._when_done_saw_work = True
+            if self._when_done_deadline is not None:
+                self._stop_when_done_countdown()
+                self._append_log(
+                    "New work arrived, so the When done countdown stopped. "
+                    "It starts again once that work finishes."
+                )
+            return
+        if self._when_done_saw_work and self._when_done_deadline is None:
+            self._start_when_done_countdown()
+
+    def _start_when_done_countdown(self):
+        sleeping = self._when_done_action() == "sleep"
+        self._when_done_deadline = time.monotonic() + self.WHEN_DONE_COUNTDOWN_SECONDS
+        self._render_when_done_countdown()
+        self.queue_when_done_notice.show()
+        self._when_done_timer.start()
+        self._append_log(
+            "Downloads finished. The PC goes to sleep in one minute unless you cancel."
+            if sleeping else
+            "Downloads finished. The PC shuts down in one minute unless you cancel."
+        )
+        try:
+            show_tray_message(
+                self,
+                tr("Downloads finished"),
+                tr("The PC goes to sleep in one minute. Open Astra Downloader to cancel.")
+                if sleeping else
+                tr("The PC shuts down in one minute. Open Astra Downloader to cancel."),
+                QSystemTrayIcon.MessageIcon.Warning,
+                10000,
+            )
+            self._last_notified_file = ""
+            self._last_notified_download_id = ""
+            self._last_notification_kind = "power"
+        except Exception:
+            # reason: tray notifications are best-effort polish; the banner on the Download page carries the countdown
+            pass
+
+    def _render_when_done_countdown(self):
+        remaining = max(0, math.ceil(self._when_done_deadline - time.monotonic()))
+        clock = f"{remaining // 60}:{remaining % 60:02d}"
+        if self._when_done_action() == "sleep":
+            text = tr_format("The downloads are done. The PC goes to sleep in {time}.", time=clock)
+        else:
+            text = tr_format("The downloads are done. The PC shuts down in {time}.", time=clock)
+        self.queue_when_done_text.setText(text)
+
+    def _stop_when_done_countdown(self):
+        self._when_done_deadline = None
+        self._when_done_timer.stop()
+        self.queue_when_done_notice.hide()
+
+    def _cancel_when_done(self):
+        """The countdown's Cancel keeps the PC on and clears the choice."""
+        self._append_log("Kept the PC on. When done is back to Do nothing.")
+        self.queue_when_done.setCurrentIndex(0)
+
+    def _tick_when_done_countdown(self):
+        if self._when_done_deadline is None:
+            self._when_done_timer.stop()
+            return
+        if self._queue_has_unfinished_work():
+            self._check_when_done()
+            return
+        if time.monotonic() < self._when_done_deadline:
+            self._render_when_done_countdown()
+            return
+        action = self._when_done_action()
+        # One batch per choice: clear it before acting, so waking from sleep
+        # with a new download queued doesn't put the PC straight back to sleep.
+        self.queue_when_done.setCurrentIndex(0)
+        self._append_log("Putting the PC to sleep." if action == "sleep" else "Shutting down the PC.")
+        request = self._dependencies['request_power_action']
+
+        def run():
+            try:
+                ok, error = request(action)
+            except Exception as failure:
+                # reason: the worker thread reports through the UI tick, so a failure must become a result, not a dead thread
+                ok, error = False, str(failure)
+            self._power_action_result = (action, bool(ok), str(error or ""))
+
+        self._power_action_thread = threading.Thread(
+            target=run, name="AstraPowerAction", daemon=True,
+        )
+        self._power_action_thread.start()
+
+    def _report_power_action_result(self):
+        """Log how the last sleep or shutdown went, on the GUI thread."""
+        result = self._power_action_result
+        if result is None:
+            return
+        self._power_action_result = None
+        action, ok, error = result
+        if ok:
+            if action == "sleep":
+                self._append_log("The PC woke from sleep.")
+            return
+        if action == "sleep":
+            message = tr_format("Could not put the PC to sleep: {error}", error=error)
+        else:
+            message = tr_format("Could not shut down the PC: {error}", error=error)
+        self._append_log(message)
+        self._set_quick_download_status(message, "error")
+
     def _resume_one_download(self, dl_id):
         """Resume a single paused download, leaving the rest of the queue alone."""
         ok, err = self.dl_manager.resume_download(dl_id)
@@ -7136,6 +7286,9 @@ class MainWindowCore(
         self._show_from_tray()
         if kind == 'extension':
             self._nav_click("Browser extension")
+            return True
+        if kind == 'power':
+            self._nav_click("Download")
             return True
         if kind == 'failure' and download_id:
             return self._focus_download_card(download_id)

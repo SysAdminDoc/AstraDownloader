@@ -8240,5 +8240,110 @@ class SubscriptionArchiveViewTests(unittest.TestCase):
             _retire_test_window(window)
 
 
+class QueueWhenDoneTests(unittest.TestCase):
+    """When done: Sleep waits for the whole queue, counts down, and can be cancelled.
+
+    The power action is patched in every test here: nothing may sleep or shut
+    down the PC that runs the suite.
+    """
+
+    def _window(self):
+        window = SettingsNavigationTests._window(self, FakeConfig())
+        self.state = {"active": 0, "retrying": 0, "scanning": False}
+        manager = window.dl_manager
+        for name, key in (("active_count", "active"), ("waiting_retry_count", "retrying")):
+            patcher = mock.patch.object(manager, name, lambda key=key: self.state[key])
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        scans = types.SimpleNamespace(scan_in_progress=lambda: self.state["scanning"])
+        patcher = mock.patch.object(window, "_subscription_manager", lambda: scans)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return window
+
+    def _choose(self, window, action):
+        window.queue_when_done.setCurrentIndex(window.queue_when_done.findData(action))
+
+    def test_sleep_waits_for_the_queue_and_scans_then_resets_after_the_countdown(self):
+        _get_qapp_or_skip(self)
+        power = mock.Mock(return_value=(True, ""))
+        with mock.patch.object(ad, "request_power_action", power):
+            window = self._window()
+            # Chosen with nothing queued: it waits for work instead of firing.
+            self._choose(window, "sleep")
+            window._check_when_done()
+            self.assertIsNone(window._when_done_deadline)
+
+            self.state["active"] = 1
+            window._update_ui()
+            self.assertIsNone(window._when_done_deadline)
+            self.state.update(active=0, retrying=1)
+            window._check_when_done()
+            self.assertIsNone(window._when_done_deadline, "a waiting retry is still work")
+            self.state.update(retrying=0, scanning=True)
+            window._check_when_done()
+            self.assertIsNone(window._when_done_deadline, "a subscription scan is still work")
+
+            self.state["scanning"] = False
+            window._update_ui()
+            self.assertIsNotNone(window._when_done_deadline)
+            self.assertFalse(window.queue_when_done_notice.isHidden())
+            self.assertEqual(
+                window.queue_when_done_text.text(),
+                "The downloads are done. The PC goes to sleep in 1:00.",
+            )
+
+            # New work stops the countdown and keeps the choice for later.
+            self.state["active"] = 1
+            window._tick_when_done_countdown()
+            self.assertIsNone(window._when_done_deadline)
+            self.assertTrue(window.queue_when_done_notice.isHidden())
+            self.assertEqual(window._when_done_action(), "sleep")
+
+            self.state["active"] = 0
+            window._check_when_done()
+            window._when_done_deadline = time.monotonic() - 1
+            window._tick_when_done_countdown()
+            window._power_action_thread.join(5)
+            power.assert_called_once_with("sleep")
+            self.assertEqual(window._when_done_action(), "", "the choice is for one batch")
+            self.assertTrue(window.queue_when_done_notice.isHidden())
+
+            # Cancel keeps the PC on and clears the choice.
+            self._choose(window, "shutdown")
+            self.state["active"] = 1
+            window._check_when_done()
+            self.state["active"] = 0
+            window._check_when_done()
+            self.assertEqual(
+                window.queue_when_done_text.text(),
+                "The downloads are done. The PC shuts down in 1:00.",
+            )
+            window.btn_when_done_cancel.click()
+            self.assertEqual(window._when_done_action(), "")
+            self.assertIsNone(window._when_done_deadline)
+            self.assertTrue(window.queue_when_done_notice.isHidden())
+            power.assert_called_once_with("sleep")
+
+    def test_the_power_action_takes_the_shutdown_privilege_and_reports_failures(self):
+        if os.name != "nt":
+            self.skipTest("Windows power actions")
+        suspend = mock.Mock(return_value=None)
+        shutdown = mock.Mock(return_value=None)
+        with mock.patch.object(ad, "_set_suspend_state", suspend), \
+                mock.patch.object(ad, "_run_shutdown_command", shutdown):
+            # The privilege step runs for real: it only switches on a right
+            # this test process already holds.
+            self.assertEqual(ad.request_power_action("sleep"), (True, ""))
+            suspend.assert_called_once_with()
+            suspend.side_effect = OSError("The request is not supported.")
+            self.assertEqual(
+                ad.request_power_action("sleep"), (False, "The request is not supported.")
+            )
+            self.assertEqual(ad.request_power_action("shutdown"), (True, ""))
+            shutdown.assert_called_once_with()
+            self.assertFalse(ad.request_power_action("hibernate")[0])
+
+
 if __name__ == "__main__":
     unittest.main()

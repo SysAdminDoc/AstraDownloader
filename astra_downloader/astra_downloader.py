@@ -5524,6 +5524,105 @@ def release_install_lock_for(requester_version):
     return released
 
 
+def _enable_shutdown_privilege():
+    """Turn on SeShutdownPrivilege for this process, which sleep needs.
+
+    Every interactive account holds the privilege, but a process starts with
+    it switched off. Raises OSError when the account lacks it.
+    """
+    import ctypes
+    from ctypes import wintypes
+
+    class LUID(ctypes.Structure):
+        _fields_ = [('LowPart', wintypes.DWORD), ('HighPart', wintypes.LONG)]
+
+    class LUID_AND_ATTRIBUTES(ctypes.Structure):
+        _fields_ = [('Luid', LUID), ('Attributes', wintypes.DWORD)]
+
+    class TOKEN_PRIVILEGES(ctypes.Structure):
+        _fields_ = [('PrivilegeCount', wintypes.DWORD), ('Privileges', LUID_AND_ATTRIBUTES * 1)]
+
+    token_adjust_privileges, token_query, privilege_enabled = 0x20, 0x8, 0x2
+    advapi32 = ctypes.WinDLL('advapi32', use_last_error=True)
+    kernel32 = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel32.GetCurrentProcess.restype = wintypes.HANDLE
+    kernel32.CloseHandle.argtypes = [wintypes.HANDLE]
+    advapi32.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    advapi32.OpenProcessToken.restype = wintypes.BOOL
+    advapi32.LookupPrivilegeValueW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR, ctypes.POINTER(LUID)]
+    advapi32.LookupPrivilegeValueW.restype = wintypes.BOOL
+    advapi32.AdjustTokenPrivileges.argtypes = [
+        wintypes.HANDLE, wintypes.BOOL, ctypes.POINTER(TOKEN_PRIVILEGES),
+        wintypes.DWORD, ctypes.c_void_p, ctypes.c_void_p,
+    ]
+    advapi32.AdjustTokenPrivileges.restype = wintypes.BOOL
+    token = wintypes.HANDLE()
+    if not advapi32.OpenProcessToken(
+        kernel32.GetCurrentProcess(), token_adjust_privileges | token_query, ctypes.byref(token)
+    ):
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        luid = LUID()
+        if not advapi32.LookupPrivilegeValueW(None, 'SeShutdownPrivilege', ctypes.byref(luid)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        privileges = TOKEN_PRIVILEGES(1, (LUID_AND_ATTRIBUTES * 1)(LUID_AND_ATTRIBUTES(luid, privilege_enabled)))
+        ctypes.set_last_error(0)
+        if not advapi32.AdjustTokenPrivileges(token, False, ctypes.byref(privileges), 0, None, None):
+            raise ctypes.WinError(ctypes.get_last_error())
+        # AdjustTokenPrivileges succeeds without granting a privilege the
+        # account lacks; only the last error (1300) says so.
+        error = ctypes.get_last_error()
+        if error:
+            raise ctypes.WinError(error)
+    finally:
+        kernel32.CloseHandle(token)
+
+
+def _set_suspend_state():
+    """Sleep now (hibernation off, wake timers kept). Returns once the PC wakes."""
+    import ctypes
+
+    suspend = ctypes.WinDLL('powrprof', use_last_error=True).SetSuspendState
+    suspend.argtypes = [ctypes.c_ubyte, ctypes.c_ubyte, ctypes.c_ubyte]
+    suspend.restype = ctypes.c_ubyte
+    if not suspend(0, 0, 0):
+        raise ctypes.WinError(ctypes.get_last_error())
+
+
+def _run_shutdown_command():
+    """Ask Windows for a normal shutdown, the one the Start menu gives."""
+    system_root = os.environ.get('SystemRoot') or 'C:/Windows'
+    completed = subprocess.run(
+        [os.path.join(system_root, 'System32', 'shutdown.exe'), '/s', '/t', '0'],
+        stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=30,
+        creationflags=CREATE_NO_WINDOW,
+    )
+    if completed.returncode:
+        detail = (completed.stderr or completed.stdout or '').strip()
+        raise OSError(detail or f'shutdown.exe exited with code {completed.returncode}')
+
+
+def request_power_action(action):
+    """Sleep or shut down the PC once the queue has finished. Returns (ok, error).
+
+    Sleep returns only after the PC wakes, so the window calls this from a
+    worker thread.
+    """
+    if os.name != 'nt':
+        return False, 'Sleep and shut down work on Windows only.'
+    try:
+        if action == 'sleep':
+            _enable_shutdown_privilege()
+            _set_suspend_state()
+        elif action == 'shutdown':
+            _run_shutdown_command()
+        else:
+            return False, f'Unknown power action: {action}'
+    except (OSError, subprocess.SubprocessError) as error:
+        return False, str(error)
+    return True, ''
+
+
 def ensure_installed_executable(*, allow_downgrade=False):
     """Return a verified managed path; never register a failed download copy."""
     return _install_managed_executable(allow_downgrade=allow_downgrade).target
@@ -8450,6 +8549,7 @@ class MainWindow(MainWindowCore):
                 'probe_whisper_runtime': lambda *args, **kwargs: probe_whisper_runtime(*args, **kwargs),
                 'whisper_runtime_is_current': lambda *args, **kwargs: whisper_runtime_is_current(*args, **kwargs),
                 'release_install_lock_for': lambda *args, **kwargs: release_install_lock_for(*args, **kwargs),
+                'request_power_action': lambda *args, **kwargs: request_power_action(*args, **kwargs),
                 'evaluate_sabr_support': lambda *args, **kwargs: evaluate_sabr_support(*args, **kwargs),
                 'maybe_auto_update_ytdlp': lambda *args, **kwargs: maybe_auto_update_ytdlp(*args, **kwargs),
                 'allowed_output_roots': lambda *args, **kwargs: allowed_output_roots(*args, **kwargs),

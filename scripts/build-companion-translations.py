@@ -838,6 +838,30 @@ CATALOGS = {
             "Einer dieser {total} Links ist bereits heruntergeladen.",
         "{count} of these {total} links are already downloaded.":
             "{count} dieser {total} Links sind bereits heruntergeladen.",
+        "When the downloads finish":
+            "Wenn die Downloads fertig sind",
+        "When done: Do nothing":
+            "Danach: Nichts tun",
+        "When done: Sleep":
+            "Danach: Energie sparen",
+        "When done: Shut down":
+            "Danach: Herunterfahren",
+        "Sleep or shut down the PC once the current downloads and any waiting retries finish, after a one-minute countdown you can cancel. It resets after it runs and when the app restarts.":
+            "Den PC in den Energiesparmodus versetzen oder herunterfahren, sobald die laufenden Downloads und alle wartenden Wiederholungen fertig sind, nach einem einminütigen Countdown, den Sie abbrechen können. Die Auswahl wird danach und beim Neustart der App zurückgesetzt.",
+        "Downloads finished":
+            "Downloads fertig",
+        "The PC goes to sleep in one minute. Open Astra Downloader to cancel.":
+            "Der PC wechselt in einer Minute in den Energiesparmodus. Öffnen Sie Astra Downloader, um abzubrechen.",
+        "The PC shuts down in one minute. Open Astra Downloader to cancel.":
+            "Der PC fährt in einer Minute herunter. Öffnen Sie Astra Downloader, um abzubrechen.",
+        "The downloads are done. The PC goes to sleep in {time}.":
+            "Die Downloads sind fertig. Der PC wechselt in {time} in den Energiesparmodus.",
+        "The downloads are done. The PC shuts down in {time}.":
+            "Die Downloads sind fertig. Der PC fährt in {time} herunter.",
+        "Could not put the PC to sleep: {error}":
+            "Der PC konnte nicht in den Energiesparmodus wechseln: {error}",
+        "Could not shut down the PC: {error}":
+            "Der PC konnte nicht heruntergefahren werden: {error}",
         "Delete file":
             "Datei löschen",
         "Moved to the Recycle Bin.":

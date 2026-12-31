@@ -16,7 +16,11 @@ For a clip, set start and end timestamps. **From link** reads a supported timest
 
 ## Queue and history
 
-The queue is saved locally so pending work can survive a restart. Pause intake to stop accepting more work, retry a failed job, or cancel a running download. The error card includes recovery guidance where the failure is recognized.
+The queue is saved locally so pending work can survive a restart. **Pause intake** holds pending downloads while the running ones finish. You can also retry a failed job or cancel a running download.
+
+For an overnight batch, set **When done** (beside **Pause intake**) to **Sleep** or **Shut down**. Once every download, waiting retry and subscription scan has finished, Astra counts down for a minute with a **Cancel** button and then sleeps or shuts down the PC. Paused downloads and ones waiting for a sign-in don't hold it up. The choice applies to one batch and resets when Astra restarts.
+
+The error card includes recovery guidance where the failure is recognized. The error card includes recovery guidance where the failure is recognized.
 
 A download that fails for a passing reason goes back in the queue by itself. The row says **Trying again** and counts down to the next attempt. A refused YouTube video gets three more attempts over about two minutes. A lost connection gets four, spread over about 20 minutes. Cancel works while it waits. Private or removed videos, full disks and missing sign-ins fail right away.
 

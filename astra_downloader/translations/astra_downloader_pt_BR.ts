@@ -827,6 +827,22 @@
       <translation>Retry queued: {title}</translation>
     </message>
     <message>
+      <source>The downloads are done. The PC goes to sleep in {time}.</source>
+      <translation>The downloads are done. The PC goes to sleep in {time}.</translation>
+    </message>
+    <message>
+      <source>The downloads are done. The PC shuts down in {time}.</source>
+      <translation>The downloads are done. The PC shuts down in {time}.</translation>
+    </message>
+    <message>
+      <source>Could not put the PC to sleep: {error}</source>
+      <translation>Could not put the PC to sleep: {error}</translation>
+    </message>
+    <message>
+      <source>Could not shut down the PC: {error}</source>
+      <translation>Could not shut down the PC: {error}</translation>
+    </message>
+    <message>
       <source>Download resumed.</source>
       <translation>Download resumed.</translation>
     </message>
@@ -1579,6 +1595,10 @@
       <translation>Show</translation>
     </message>
     <message>
+      <source>Downloads finished</source>
+      <translation>Downloads finished</translation>
+    </message>
+    <message>
       <source>That file could not be moved to the Recycle Bin.</source>
       <translation>That file could not be moved to the Recycle Bin.</translation>
     </message>
@@ -2137,6 +2157,14 @@
     <message>
       <source>entries</source>
       <translation>entries</translation>
+    </message>
+    <message>
+      <source>The PC goes to sleep in one minute. Open Astra Downloader to cancel.</source>
+      <translation>The PC goes to sleep in one minute. Open Astra Downloader to cancel.</translation>
+    </message>
+    <message>
+      <source>The PC shuts down in one minute. Open Astra Downloader to cancel.</source>
+      <translation>The PC shuts down in one minute. Open Astra Downloader to cancel.</translation>
     </message>
     <message>
       <source>Could not preview playlist.</source>
@@ -2721,6 +2749,26 @@
     <message>
       <source>Running and pending downloads stored in the durable queue.</source>
       <translation>Running and pending downloads stored in the durable queue.</translation>
+    </message>
+    <message>
+      <source>When the downloads finish</source>
+      <translation>When the downloads finish</translation>
+    </message>
+    <message>
+      <source>When done: Do nothing</source>
+      <translation>When done: Do nothing</translation>
+    </message>
+    <message>
+      <source>When done: Sleep</source>
+      <translation>When done: Sleep</translation>
+    </message>
+    <message>
+      <source>When done: Shut down</source>
+      <translation>When done: Shut down</translation>
+    </message>
+    <message>
+      <source>Sleep or shut down the PC once the current downloads and any waiting retries finish, after a one-minute countdown you can cancel. It resets after it runs and when the app restarts.</source>
+      <translation>Sleep or shut down the PC once the current downloads and any waiting retries finish, after a one-minute countdown you can cancel. It resets after it runs and when the app restarts.</translation>
     </message>
     <message>
       <source>For a single protected link. Stored site credentials live under Sign-ins.</source>

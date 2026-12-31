@@ -1643,6 +1643,11 @@ class SubscriptionManager:
             "scanning": scanning,
         }
 
+    def scan_in_progress(self):
+        """True while any scan is running or waiting for a scan slot."""
+        with self._lock:
+            return bool(self._scan_ids)
+
     def add_subscription(self, url, interval_minutes=60, enabled=True,
                          title="", delivery=None, filters=None):
         return self.store.add_subscription(

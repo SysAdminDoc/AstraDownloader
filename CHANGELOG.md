@@ -19,6 +19,7 @@ repository's git log.
 - Silent installs take `--no-update-check` and `--no-ytdlp-updates` after `--install`. Both are saved before Astra starts for the first time.
 - When a browser extension Astra hasn't seen before connects, a notification names it. Clicking it opens the Browser extension page, which now lists the extensions that paired this session under **Recently connected**, each with a **Remove** button.
 - Pasting a link you already downloaded shows a note under the link field with the date, plus **Open file** and **Show in folder**. It never stops you from downloading again. Paste several links and it says how many of them you already have. Only finished downloads count, so a failed or cancelled one shows nothing.
+- A **When done** choice beside **Pause intake** can put the PC to sleep or shut it down once the queue finishes. It waits for running and pending downloads, retries that are waiting their turn, and subscription scans. Then a one-minute countdown appears with **Cancel**, and a notification says the same while the window is hidden. New work stops the countdown. The choice goes back to **Do nothing** after it runs and whenever Astra restarts.
 
 ### Changed
 
