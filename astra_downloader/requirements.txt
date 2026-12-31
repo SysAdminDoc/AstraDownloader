@@ -18,11 +18,14 @@
 # 2026.7.4 fixed CVE-2026-55404 (--write-link shortcut injection), and Astra
 # also denies every link-file flag at the final subprocess boundary as defense
 # in depth. The managed yt-dlp.exe has its own, higher security floor
-# (`YTDLP_SECURITY_MIN_VERSION` in health.py, 2026.10.26). 2026.8.19 is the
-# build the managed-binary auto-update fetches, so the smoke gate tests what
-# users actually run.
-yt-dlp==2026.8.19
-curl_cffi==0.16.0
+# (`YTDLP_SECURITY_MIN_VERSION` in health.py, 2026.10.26). The pin is the
+# current stable release, 2026.12.12, but managed copies follow the nightly
+# channel by default (`YtDlpUpdateChannel`), so this gate tests stable and not
+# exactly what users run. `npm run smoke:yt-dlp:managed` runs the managed copy.
+# curl_cffi 0.17.0 fixed the bundled brotli and the unbounded WebSocket buffer
+# (GHSA-6hxm-c8cx-7jq3). yt-dlp 2026.12.12 accepts curl_cffi below 0.18.
+yt-dlp==2026.12.12
+curl_cffi==0.17.1
 # PySide6 is the Qt Company's own binding, tri-licensed LGPL-3.0-only OR
 # GPL-2.0-only OR GPL-3.0-only. The LGPL route is what lets this MIT
 # application ship Qt inside a combined binary; PyQt6 offered only GPL or a

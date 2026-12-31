@@ -58,16 +58,16 @@ __all__ = (
 
 
 # The browser the resolvers claim to be. It tracks the newest desktop Chrome
-# profile the pinned curl_cffi impersonates (chrome146 in 0.16.0), so a
+# profile the pinned curl_cffi impersonates (chrome154 in 0.17.1), so a
 # resolved download and an impersonated one name the same browser. The site
 # registry gate fails once the review date is more than a year old: a frozen
 # fingerprint in a module whose premise is imitating the site's own player
 # goes stale quietly.
 NATIVE_SOURCE_USER_AGENT = (
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-    "(KHTML, like Gecko) Chrome/146.0.0.0 Safari/537.36"
+    "(KHTML, like Gecko) Chrome/154.0.0.0 Safari/537.36"
 )
-NATIVE_SOURCE_USER_AGENT_REVIEWED = "2026-10-06"
+NATIVE_SOURCE_USER_AGENT_REVIEWED = "2026-12-31"
 
 # Why each resolver exists. `extractor_sha256` is the SHA-256 of the
 # `inspect.getsource()` text (LF line endings) of the real extractor class and

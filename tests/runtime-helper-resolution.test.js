@@ -188,6 +188,47 @@ function helperComponent(overrides) {
     };
 }
 
+test('a source link already dated by an earlier staging moves to the new release', async () => {
+    const dir = makeTempRoot('astra-helper-redate-');
+    const policyPath = path.join(dir, 'license-policy.json');
+    fs.writeFileSync(policyPath, JSON.stringify({
+        schemaVersion: 1,
+        components: {},
+        runtimeHelpers: [{
+            key: 'yt-dlp',
+            name: 'yt-dlp.exe',
+            version: '2026.08.19',
+            licenseReviewed: true,
+            decision: 'approved',
+            sha256: 'c'.repeat(64),
+            distributionUrl: 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe',
+            checksumUrl: 'https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS',
+            sourceUrl: 'https://github.com/yt-dlp/yt-dlp/releases/download/2026.08.19/yt-dlp.tar.gz',
+            noticeUrl: 'https://github.com/yt-dlp/yt-dlp#license',
+            obligations: ['Retain the notice.']
+        }]
+    }, null, 2) + '\n');
+
+    const originalFetch = global.fetch;
+    global.fetch = async (url) => {
+        if (String(url).includes('api.github.com')) {
+            return new Response(JSON.stringify({ tag_name: '2026.12.12' }), { status: 200 });
+        }
+        return new Response(`${DIGEST}  yt-dlp.exe\n`, { status: 200 });
+    };
+    try {
+        await resolveRuntimeHelpers(policyPath);
+    } finally {
+        global.fetch = originalFetch;
+    }
+    const [ytdlp] = JSON.parse(fs.readFileSync(policyPath, 'utf8')).runtimeHelpers;
+    assert.equal(ytdlp.version, '2026.12.12');
+    assert.equal(
+        ytdlp.sourceUrl,
+        'https://github.com/yt-dlp/yt-dlp/releases/download/2026.12.12/yt-dlp.tar.gz',
+    );
+});
+
 test('a rolling alias passes only once staging has resolved it to a digest', () => {
     const resolved = inspectCompanionInventory({ components: [helperComponent({})] }, DIGEST);
     assert.deepEqual(

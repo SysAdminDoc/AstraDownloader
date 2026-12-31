@@ -52,13 +52,6 @@ ID scheme: `AD-nn`, continue sequentially from the highest ID ever used, retired
   Touches: `astra_downloader/astra_downloader.py` (`WHISPER_BIN_VERSION`, a build-tag constant, `WHISPER_BIN_URL`, `WHISPER_BIN_SHA256`), `astra_downloader/download.py` `_run_local_subtitles`, `astra_downloader/license-policy.json`, `scripts/resolve-runtime-helpers.js`, `astra_downloader/test_health.py`. Related: AD-166.
   Acceptance: a fresh opt-in installs the `b` build that matches 1.9.6, its SHA-256 matches, and the version stamp reads 1.9.6. An installed 1.9.2 is offered the upgrade. A forced decode failure surfaces whisper's non-zero exit as `transcription-failed`.
   Complexity: M
-- [ ] P2 | AD-181 | Refresh the smoke-gate pins and fix the comment that says they're what users run
-  Why: `requirements.txt` says 2026.8.19 "is the build the managed-binary auto-update fetches", but managed copies default to nightly and stable is 2026.12.12. curl_cffi 0.16.0 bundles the vulnerable brotli and the unbounded WebSocket buffer (GHSA-6hxm-c8cx-7jq3), both fixed in 0.17.0. Its other repository advisories stay open through 0.17.1, and yt-dlp doesn't accept 0.18 yet. Neither package ships in the EXE, so this is about the smoke gate testing something real.
-  Evidence: `astra_downloader/requirements.txt`; `astra_downloader/config.py` `YtDlpUpdateChannel` defaults to nightly; yt-dlp 2026.12.12; yt-dlp 2026.10.26 notes (curl-cffi 0.17.0, brotli 1.2.1); yt-dlp 2026.12.12 `pyproject.toml` (`curl-cffi ... <0.18`) and `_curlcffi.py` ("0.10.x through 0.17.x are supported").
-  Touches: `astra_downloader/requirements.txt`, `astra_downloader/constraints-release.txt`, `scripts/yt-dlp-smoke.py`, `scripts/check-site-registry.py` (re-record `NATIVE_SOURCE_UPSTREAM` if kick:vod changed).
-  Acceptance: pins read yt-dlp 2026.12.12 and curl_cffi 0.17.1. The comment says the smoke gate tests stable while users default to nightly. `npm run smoke:yt-dlp` and `npm run check:site-registry` pass.
-  Complexity: S
-
 - [ ] P2 | AD-186 | Start the PySide6 6.12.1 build on a real Windows 10 PC
   Why: the README promises Windows 10 and 11, and AD-172 moved Qt to 6.12.1. The build passed its frozen review, the 90-state GUI smoke and the license inventory on Windows 11 (2026-12-31), but nobody has started it on Windows 10.
   Evidence: doc.qt.io/qt-6.12/supported-platforms.html lists "Windows 10 (1809 or later)" and says "Qt 6.12 will be the last version to support Windows 10." The test VMs on hand all run Windows 11 26100, so a Windows 10 guest has to be built.

@@ -21,6 +21,7 @@ repository's git log.
 ### Fixed
 
 - When local subtitles were skipped because the disk was full, the advice said to free space on the download folder's drive and download again. The audio is staged on the drive Astra is installed on, so the advice now names that drive, and **Retry subtitles** is all it takes once there's room.
+- The release SBOM's corresponding-source link for yt-dlp named the August 2026 release while the entry recorded a newer one. Staging only updated a link that still said `latest`, so it now moves a dated link to the release it resolved too.
 
 ### Security
 

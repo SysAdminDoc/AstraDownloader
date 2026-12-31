@@ -236,10 +236,12 @@ async function resolveRuntimeHelpers(policyPath = POLICY_PATH) {
         helper.approvalEvidence = approvalEvidence(helper, resolved);
         // The corresponding-source link has to name the version this entry
         // records; the digest does not cover it and the inspection says so.
+        // A link an earlier staging already dated moves too, or it keeps
+        // naming that release while the entry records a newer one.
         if (resolved.tag && resolved.tag !== 'latest' && helper.sourceUrl) {
             helper.sourceUrl = helper.sourceUrl
                 .replace('/releases/latest/download/', `/releases/download/${resolved.tag}/`)
-                .replace('/releases/download/latest/', `/releases/download/${resolved.tag}/`);
+                .replace(/\/releases\/download\/[^/]+\//, `/releases/download/${resolved.tag}/`);
         }
         delete helper.resolution;
         resolvedKeys.push(`${helper.key}=${resolved.version}`);

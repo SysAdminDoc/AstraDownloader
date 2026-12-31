@@ -77,7 +77,7 @@ from becoming a general cookie dump.
    sweep removes stale `.cookies.*.txt` files older than 300 seconds after a
    crash or forced process kill.
 
-The locally built package also pins `yt-dlp==2026.8.19` in
+The locally built package also pins `yt-dlp==2026.12.12` in
 `astra_downloader/requirements.txt`, far newer than the 2023.07.06 patched
 baseline for CVE-2023-35934.
 
