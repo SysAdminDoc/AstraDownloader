@@ -900,6 +900,7 @@ _REQUIRED_MAIN_WINDOW_DEPENDENCIES = frozenset({
     'WHISPER_BIN_PATH',
     'probe_whisper_runtime',
     'whisper_runtime_is_current',
+    'release_install_lock_for',
     'WHISPER_MODELS',
     'whisper_model_status',
     '_build_wsgi_server',
@@ -9328,7 +9329,7 @@ class MainWindowCore(
                         # because `download https://…` matched nothing here.
                         if command.lower().startswith('download '):
                             self.instance_command.emit(command)
-                        elif command.lower().startswith('jump '):
+                        elif command.lower().startswith(('jump ', 'release-install-lock ')):
                             self.instance_command.emit(command.lower())
                         elif command.lower() in {'show', 'start', 'shutdown', 'pair-userscript'}:
                             self.instance_command.emit(command.lower())
@@ -9366,6 +9367,16 @@ class MainWindowCore(
             return
         if command.lower().startswith('jump '):
             self.run_jump_list_task(command.split(' ', 1)[1].strip())
+            return
+        if command.lower().startswith('release-install-lock '):
+            version = command.split(' ', 1)[1].strip()
+            if self._dependencies['release_install_lock_for'](version):
+                self._append_log(f"Setup for version {version} is replacing this copy.")
+            else:
+                self._append_log(
+                    f"Kept this copy installed: setup from older version {version} "
+                    "asked to replace it."
+                )
             return
         command = command.lower()
         if command == 'show':

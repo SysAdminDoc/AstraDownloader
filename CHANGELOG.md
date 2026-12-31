@@ -28,6 +28,7 @@ repository's git log.
 
 ### Fixed
 
+- An old Astra download, 2.18.1 or earlier, could replace a newer installed copy when it couldn't read the installed version in time. It closed the running app and copied itself over it. The installed app now holds the setup lock while it runs, so an older setup waits, says another setup is running and changes nothing. Setup from the same or a newer version asks for the lock first and gets it.
 - Local subtitles no longer force the next language on your subtitle list when Whisper doesn't know the first one. Forcing it turned the transcript into a translation, so Whisper now detects the language instead. A list entry like `en.*` counts as English, and YouTube's Filipino (`fil`) maps to the Tagalog Whisper knows.
 - Opening Astra while it was already running, from a browser link or a taskbar task, could delete the running copy's half-downloaded app or yt-dlp update and its Whisper setup files before it handed the link over. Only the copy that's actually running cleans those up now.
 - Re-downloading a damaged Whisper model failed while a transcription was running, because Astra kept the old file open until the transcription finished. It lets go as soon as whisper.cpp has loaded the model.

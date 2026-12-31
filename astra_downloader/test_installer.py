@@ -227,3 +227,44 @@ class InstallerTests(unittest.TestCase):
         self.assertEqual(outcomes, ['locked'])
         competing()
         self.assertEqual(outcomes, ['locked', 'entered'])
+
+    def test_a_running_newer_copy_stops_an_older_setup_before_it_closes_anything(self):
+        # 2.18.1's setup takes this same lock, then probes the installed
+        # version, then sends `shutdown` and force-closes. With its probe
+        # timed out it replaced a newer install. Its installation_lock and
+        # the order of those steps are the ones install_verified_copy keeps.
+        def semver(a, b):
+            left, right = (tuple(int(part) for part in v.split('.')) for v in (a, b))
+            return (left > right) - (left < right)
+
+        holder = installer.InstallLockHolder(self.target.parent, retake_seconds=60)
+        self.addCleanup(holder.close)
+        self.assertTrue(holder.acquire())
+        original = installer.installation_lock
+
+        def setup_with_a_timed_out_probe():
+            # 2.18.1 had no version floor, and its probe returned '' on a
+            # timeout. The 90-second wait is shortened, nothing else.
+            with mock.patch.object(
+                installer, 'installation_lock',
+                lambda directory: original(directory, timeout=0.3),
+            ):
+                return self.install(probe_version=lambda _path: '', compare_versions=semver,
+                                    version_floor=lambda: '')
+
+        # The old copy asks for nothing first, so the lock stays held and it
+        # stops before it probes, copies or sends `shutdown`.
+        with self.assertRaisesRegex(installer.InstallationError, 'Another setup is still running'):
+            setup_with_a_timed_out_probe()
+        self.stop.assert_not_called()
+        self.assertEqual(self.target.read_bytes(), b'old executable')
+
+        # An older version asking for the lock is refused too; one that
+        # isn't older gets it, and the holder can take it back afterwards.
+        self.assertFalse(holder.release_for('2.18.1', '2.21.0', semver))
+        self.assertTrue(holder.held)
+        self.assertFalse(holder.release_for('', '2.21.0', semver))
+        self.assertTrue(holder.release_for('2.21.0', '2.21.0', semver))
+        self.assertFalse(holder.held)
+        self.assertTrue(setup_with_a_timed_out_probe().changed)
+        self.assertTrue(holder.acquire())

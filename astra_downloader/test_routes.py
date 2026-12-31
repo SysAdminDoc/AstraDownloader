@@ -186,6 +186,31 @@ class InstanceCommandTests(unittest.TestCase):
 
         self.assertEqual(events[-1], "queued https://www.youtube.com/watch?v=AbCdEf")
 
+    def test_the_install_lock_goes_only_to_a_setup_that_is_not_older(self):
+        class Window:
+            pass
+
+        holder = mock.Mock()
+        holder.release_for.side_effect = lambda version, running, compare: (
+            compare(version, running) >= 0)
+        window = Window()
+        events = []
+        window._append_log = events.append
+        window._dependencies = {"release_install_lock_for": ad.release_install_lock_for}
+        with mock.patch.object(ad, "INSTALL_LOCK_HOLDER", holder), \
+                mock.patch.object(ad, "APP_VERSION", "2.21.0"), \
+                mock.patch.object(ad, "write_persistent_log"):
+            ad.MainWindow._handle_instance_command(window, "release-install-lock 2.18.1")
+            self.assertIn("older version 2.18.1", events[-1])
+            ad.MainWindow._handle_instance_command(window, "release-install-lock 2.22.0")
+            self.assertIn("2.22.0 is replacing this copy", events[-1])
+        # The sender lets the verb through; it used to drop anything unknown.
+        with mock.patch.object(ad.socket, "create_connection") as connect:
+            self.assertTrue(ad.send_instance_command(
+                "release-install-lock 2.21.0", attempts=1, token="t" * 32))
+        sent = connect.return_value.__enter__.return_value.sendall.call_args.args[0]
+        self.assertEqual(sent, b"t" * 32 + b" release-install-lock 2.21.0\n")
+
     def test_send_instance_command_carries_a_download_url_intact(self):
         ready = threading.Event()
         received = []

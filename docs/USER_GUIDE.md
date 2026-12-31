@@ -92,7 +92,7 @@ With that setting off, and on 2.18.1 and older, pairing is done by hand. Open Br
 
 Run the downloaded one-file executable to install or update Astra. A small progress window verifies the new copy before replacing the app under `%LOCALAPPDATA%\AstraDownloader`. Setup refreshes desktop and Start Menu shortcuts and browser registrations, then opens the installed version. No separate installer is needed.
 
-For an upgrade, setup asks the running installed copy to close. If a current or older copy doesn't respond within the shutdown timeout, setup closes only processes verified to belong to that installation. It doesn't close unrelated programs or portable copies just because they share the same executable name.
+For an upgrade, setup asks the running installed copy to close. If a current or older copy doesn't respond within the shutdown timeout, setup closes only processes verified to belong to that installation. It doesn't close unrelated programs or portable copies just because they share the same executable name. While the installed app is running, setup from an older version can't replace it. That setup waits about a minute and a half, says another setup is running and leaves everything as it was.
 
 ![Update progress while the new app is verified](../assets/screenshots/setup-update.png)
 

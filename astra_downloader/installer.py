@@ -2,6 +2,7 @@
 
 import logging
 import os
+import threading
 import time
 import uuid
 from contextlib import contextmanager
@@ -73,6 +74,123 @@ def installation_lock(directory, timeout=90):
             else:
                 import fcntl
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+class InstallLockHolder:
+    """Keep setup out of the install folder while the installed app runs.
+
+    Every setup since 2.0 takes ``installation_lock`` before it probes,
+    copies or stops anything, and gives up after 90 seconds having changed
+    nothing. Holding that lock while the app runs is the one veto an older
+    setup already honours: a 2.18.1 download whose version probe timed out
+    used to close a newer app and copy itself over it. A setup that isn't
+    older asks for the lock first and gets it (``release_for``). An older
+    one waits, says another setup is running and leaves this copy alone.
+    """
+
+    RETAKE_SECONDS = 30.0
+
+    def __init__(self, directory, *, retake_seconds=RETAKE_SECONDS):
+        self._path = Path(directory) / '.AstraDownloader.install.lock'
+        self._handle = None
+        self._guard = threading.Lock()
+        self._retake_seconds = float(retake_seconds)
+        self._timer = None
+        self._closed = False
+
+    @property
+    def held(self):
+        return self._handle is not None
+
+    def acquire(self):
+        """Take the lock without waiting. True once it is held."""
+        with self._guard:
+            if self._closed or self._handle is not None:
+                return self._handle is not None
+            try:
+                handle = self._path.open('a+b')
+            except OSError:
+                return False
+            try:
+                if handle.seek(0, os.SEEK_END) == 0:
+                    handle.write(b'\0')
+                    handle.flush()
+                handle.seek(0)
+                if os.name == 'nt':
+                    import msvcrt
+                    msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                handle.close()
+                return False
+            self._handle = handle
+            return True
+
+    def keep_trying(self):
+        """Take the lock now, or keep retrying until it is free."""
+        if not self.acquire():
+            self._schedule_retake()
+
+    def release_for(self, requester_version, running_version, compare_versions):
+        """Let a setup that isn't older than this copy have the lock.
+
+        An unreadable version counts as older. A setup that then finds
+        nothing to do leaves the lock free, so this copy takes it back.
+        """
+        requester = str(requester_version or '').strip()
+        try:
+            older = not requester or compare_versions(requester, running_version) < 0
+        except (TypeError, ValueError):
+            older = True
+        if older:
+            return False
+        self._release()
+        self._schedule_retake()
+        return True
+
+    def close(self):
+        with self._guard:
+            self._closed = True
+            timer, self._timer = self._timer, None
+        if timer is not None:
+            timer.cancel()
+        self._release()
+
+    def _release(self):
+        with self._guard:
+            handle, self._handle = self._handle, None
+        if handle is None:
+            return
+        try:
+            handle.seek(0)
+            if os.name == 'nt':
+                import msvcrt
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+        except OSError:
+            # reason: closing the handle drops the lock anyway
+            pass
+        finally:
+            handle.close()
+
+    def _schedule_retake(self):
+        with self._guard:
+            if self._closed:
+                return
+            if self._timer is not None:
+                self._timer.cancel()
+            self._timer = threading.Timer(self._retake_seconds, self._retake)
+            self._timer.daemon = True
+            self._timer.start()
+
+    def _retake(self):
+        with self._guard:
+            self._timer = None
+        self.keep_trying()
 
 
 def install_verified_copy(source, target, version, *, probe_version, compare_versions,

@@ -78,7 +78,9 @@ except ImportError as exc:
     raise ImportError(source_dependency_error(exc)) from exc
 
 try:
-    from .installer import InstallationError, InstallResult, install_verified_copy
+    from .installer import (
+        InstallationError, InstallLockHolder, InstallResult, install_verified_copy,
+    )
     from .install_processes import stop_existing_installation
     from .routes import (
         RateLimiter, _ServerAdapter, _build_wsgi_server,
@@ -243,7 +245,9 @@ try:
         set_gui_theme, set_line_icon, repolish,
     )
 except ImportError:  # Direct script / flat source-path compatibility.
-    from installer import InstallationError, InstallResult, install_verified_copy
+    from installer import (
+        InstallationError, InstallLockHolder, InstallResult, install_verified_copy,
+    )
     from install_processes import stop_existing_installation
     from routes import (
         RateLimiter, _ServerAdapter, _build_wsgi_server,
@@ -5447,6 +5451,10 @@ def _install_managed_executable(*, allow_downgrade=False, progress=None):
         return InstallResult(current)
     target = install_target_exe().resolve()
     report = progress or write_persistent_log
+    # A running installed copy holds the install lock and lets go only for
+    # a setup that isn't older than itself. Nothing running, or a copy from
+    # before the lock, ignores this.
+    send_instance_command(f'release-install-lock {APP_VERSION}', attempts=1)
     try:
         result = install_verified_copy(
             current, target, APP_VERSION,
@@ -5472,6 +5480,48 @@ def _install_managed_executable(*, allow_downgrade=False, progress=None):
         if error.restart_previous:
             _launch_managed_executable(target, ['--background'])
         raise
+
+
+INSTALL_LOCK_HOLDER = None
+
+
+def hold_install_lock():
+    """Hold the install lock for as long as the installed app runs.
+
+    Only the managed copy in the install folder does: a portable or onedir
+    copy, or one run from source, has no install to protect. See
+    InstallLockHolder for why this stops an older setup safely.
+    """
+    global INSTALL_LOCK_HOLDER
+    if not is_frozen_app() or is_portable_mode() or is_onedir_build():
+        return None
+    try:
+        if current_executable_path().resolve() != install_target_exe().resolve():
+            return None
+    except OSError:
+        return None
+    holder = InstallLockHolder(install_target_exe().parent)
+    if not holder.acquire():
+        write_persistent_log('Setup is using the install folder; holding its lock once it finishes.')
+        holder.keep_trying()
+    INSTALL_LOCK_HOLDER = holder
+    return holder
+
+
+def release_install_lock_for(requester_version):
+    """Let a setup of ``requester_version`` in, unless it is older than this copy."""
+    holder = INSTALL_LOCK_HOLDER
+    if holder is None:
+        return True
+    released = holder.release_for(requester_version, APP_VERSION, _compare_semver)
+    if released:
+        write_persistent_log(f'Setup for version {requester_version} asked to replace this copy; letting it in.')
+    else:
+        write_persistent_log(
+            f'Refused setup from version {requester_version or "unknown"}, older than this '
+            f'copy ({APP_VERSION}). It will stop without changing anything.'
+        )
+    return released
 
 
 def ensure_installed_executable(*, allow_downgrade=False):
@@ -5661,7 +5711,7 @@ def send_instance_command(command, host=INSTANCE_CONTROL_HOST, port=INSTANCE_CON
     # here is dropped before it is ever sent.
     if command.lower() in {'show', 'start', 'shutdown', 'pair-userscript'}:
         command = command.lower()
-    elif command.lower().startswith('jump '):
+    elif command.lower().startswith(('jump ', 'release-install-lock ')):
         command = command.lower()
     elif not command.lower().startswith('download '):
         # A download command carries a URL, whose case must survive.
@@ -8399,6 +8449,7 @@ class MainWindow(MainWindowCore):
                 'managed_binary_usable': lambda *args, **kwargs: managed_binary_usable(*args, **kwargs),
                 'probe_whisper_runtime': lambda *args, **kwargs: probe_whisper_runtime(*args, **kwargs),
                 'whisper_runtime_is_current': lambda *args, **kwargs: whisper_runtime_is_current(*args, **kwargs),
+                'release_install_lock_for': lambda *args, **kwargs: release_install_lock_for(*args, **kwargs),
                 'evaluate_sabr_support': lambda *args, **kwargs: evaluate_sabr_support(*args, **kwargs),
                 'maybe_auto_update_ytdlp': lambda *args, **kwargs: maybe_auto_update_ytdlp(*args, **kwargs),
                 'allowed_output_roots': lambda *args, **kwargs: allowed_output_roots(*args, **kwargs),
@@ -9548,6 +9599,7 @@ def main():
         # the last exit cut short leaves its downloads behind.
         cleanup_update_scratch_files()
         sweep_whisper_setup_leftovers()
+        hold_install_lock()
 
     # Before the first window exists, and before the tray icon is created:
     # Windows binds an unpackaged process to a taskbar identity at first
