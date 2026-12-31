@@ -897,7 +897,7 @@ YTDLP_FORBIDDEN_LINK_FLAGS = frozenset({
 # this program downloads and manages, do not fetch remote components anyway.
 #
 # Both options require a current yt-dlp. That is already this program's floor:
-# requirements.txt pins 2026.8.19 and YouTube extraction needs a build newer
+# requirements.txt pins 2026.12.12 and YouTube extraction needs a build newer
 # than YTDLP_EXTERNAL_RUNTIME_CUTOFF regardless.
 YTDLP_HARDENING_FLAGS = ('--no-plugin-dirs', '--no-remote-components')
 
