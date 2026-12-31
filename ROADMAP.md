@@ -11,12 +11,6 @@ ID scheme: `AD-nn`, continue sequentially from the highest ID ever used, retired
 ### P1
 
 ### P2
-- [ ] P2 | AD-180 | Move whisper.cpp to 1.9.6 and follow its new release layout
-  Why: since v1.9.3 (2026-08-20) the `vX.Y.Z` tags carry no files, so `WHISPER_BIN_URL` can't point at any newer release. 1.9.5 also stopped `whisper-cli` exiting 0 when it can't decode the input or write the output.
-  Evidence: v1.9.2 has 9 release assets and v1.9.3 through v1.9.6 (2026-11-23) have none, while prerelease `b` tags such as b5907 (2026-11-20) carry `whisper-bin-x64.zip`; PR #4080 merged 2026-09-28 and is in v1.9.5; `astra_downloader/astra_downloader.py` builds `/download/v{ver}/whisper-bin-x64.zip`.
-  Touches: `astra_downloader/astra_downloader.py` (`WHISPER_BIN_VERSION`, a build-tag constant, `WHISPER_BIN_URL`, `WHISPER_BIN_SHA256`), `astra_downloader/download.py` `_run_local_subtitles`, `astra_downloader/license-policy.json`, `scripts/resolve-runtime-helpers.js`, `astra_downloader/test_health.py`. Related: AD-166.
-  Acceptance: a fresh opt-in installs the `b` build that matches 1.9.6, its SHA-256 matches, and the version stamp reads 1.9.6. An installed 1.9.2 is offered the upgrade. A forced decode failure surfaces whisper's non-zero exit as `transcription-failed`.
-  Complexity: M
 - [ ] P2 | AD-186 | Start the PySide6 6.12.1 build on a real Windows 10 PC
   Why: the README promises Windows 10 and 11, and AD-172 moved Qt to 6.12.1. The build passed its frozen review, the 90-state GUI smoke and the license inventory on Windows 11 (2026-12-31), but nobody has started it on Windows 10.
   Evidence: doc.qt.io/qt-6.12/supported-platforms.html lists "Windows 10 (1809 or later)" and says "Qt 6.12 will be the last version to support Windows 10." The test VMs on hand all run Windows 11 26100, so a Windows 10 guest has to be built.
@@ -26,10 +20,9 @@ ID scheme: `AD-nn`, continue sequentially from the highest ID ever used, retired
 
 ### P3
 - [ ] P3 | AD-166 | Whisper follow-ups from the 2026-10-09 review
-  Why: (a) an unknown language is skipped for the next listed one instead of `auto`, and YouTube's `fil` isn't mapped to `tl`; (b) the startup leftover sweep runs under `--visual-smoke`, which skips the single-instance guard; (c) the held model blocks a same-name model re-fetch for the whole transcription; (d) a subtitle retry with nothing to do ends complete at 0%; (e) `test_a_current_or_rollback_pinned_runtime_is_left_alone` doesn't prove a stale stamp triggers a refresh.
-  Acceptance: each of (a) to (e) fixed or covered by a test that fails on today's code.
-  Where: `astra_downloader/download.py` `subtitle_language_for_transcription`, `_run_local_subtitles`; `astra_downloader/astra_downloader.py` `main`; `astra_downloader/test_health.py`.
-  Note (2026-12-31): do (e) together with AD-180, which changes the stamp's version.
+  Why: (a) An unknown language is skipped for the next listed one instead of `auto`, and YouTube's `fil` isn't mapped to `tl`. (b) The startup leftover sweep runs under `--visual-smoke`, which skips the single-instance guard. (c) The held model blocks a same-name model re-fetch for the whole transcription. (d) A subtitle retry with nothing to do ends complete at 0%.
+  Acceptance: each of (a) to (d) fixed or covered by a test that fails on today's code.
+  Where: `astra_downloader/download.py` (`subtitle_language_for_transcription` and `_run_local_subtitles`) and `astra_downloader/astra_downloader.py` `main`.
 - [ ] P3 | AD-168 | Say when a format's size is an estimate
   Why: `/formats` folds yt-dlp's `filesize_approx` into `filesize`, so Astra Deck's "approximate" marker never shows and an estimated size reads as exact.
   Acceptance: WHEN a format has only `filesize_approx`, `/formats` SHALL say so in its own field while `filesize` keeps its current value for older clients. The app's own format list should mark it the same way.

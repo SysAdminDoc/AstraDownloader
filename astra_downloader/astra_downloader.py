@@ -639,16 +639,23 @@ WHISPER_MODELS = {
 # Keep the media tool on that floor and provision the small, CPU-only
 # whisper.cpp CLI separately instead. The release asset is pinned by both tag
 # and digest; the archive contains the CLI and its colocated DLLs.
-WHISPER_BIN_VERSION = '1.9.2'
+#
+# Since v1.9.3 the vX.Y.Z tags carry no files. The binaries hang off the
+# rolling `bNNNN` prerelease tags instead, so the version names the release
+# and WHISPER_BIN_BUILD names the tag that holds its zip. b5907 is v1.9.6's
+# parent: the one commit between them reverts a ggml CMake check for linking
+# libm, which the Windows build never does, so whisper's own sources match.
+WHISPER_BIN_VERSION = '1.9.6'
+WHISPER_BIN_BUILD = 'b5907'
 WHISPER_BIN_DIR = INSTALL_DIR / 'whisper'
 WHISPER_BIN_PATH = WHISPER_BIN_DIR / 'whisper-cli.exe'
 WHISPER_BIN_MIN_BYTES = 128 * 1024
 WHISPER_BIN_URL = (
     'https://github.com/ggml-org/whisper.cpp/releases/download/'
-    f'v{WHISPER_BIN_VERSION}/whisper-bin-x64.zip'
+    f'{WHISPER_BIN_BUILD}/whisper-bin-x64.zip'
 )
 WHISPER_BIN_SHA256 = (
-    '49dcc16de826f20bd53d44f947a1ae49dfa81f86cad67a64d80820cb192d674a'
+    'ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b'
 )
 # whisper-cli doesn't report its release, so setup writes the version it
 # installed beside the CLI. The version probe, the upgrade check and Roll
@@ -2492,6 +2499,19 @@ def sweep_whisper_setup_leftovers():
             )
 
 
+def whisper_runtime_is_current(config=None):
+    """Whether the installed whisper.cpp stamp names the release to keep.
+
+    That is the release this build pins, or the one a rollback pinned. Only
+    the stamp is read, so the startup check can ask this without running the
+    CLI a second time.
+    """
+    installed_version = _whisper_runtime_version(WHISPER_BIN_PATH)
+    return bool(installed_version) and installed_version in (
+        WHISPER_BIN_VERSION, managed_binary_pin_for(config, 'whisper'),
+    )
+
+
 def provision_whisper_runtime(progress_cb=None, config=None):
     """Fetch the pinned whisper.cpp CLI and its runtime DLLs atomically.
 
@@ -2504,11 +2524,9 @@ def provision_whisper_runtime(progress_cb=None, config=None):
         WHISPER_BIN_PATH, WHISPER_BIN_MIN_BYTES,
     )
     if current.get('usable'):
-        installed_version = _whisper_runtime_version(WHISPER_BIN_PATH)
-        if installed_version and installed_version in (
-            WHISPER_BIN_VERSION, managed_binary_pin_for(config, 'whisper'),
-        ):
+        if whisper_runtime_is_current(config):
             return str(WHISPER_BIN_PATH)
+        installed_version = _whisper_runtime_version(WHISPER_BIN_PATH)
         write_persistent_log(
             f"whisper.cpp runtime {installed_version or 'of unknown version'} "
             f'is not the pinned {WHISPER_BIN_VERSION}; refreshing'
@@ -8380,6 +8398,7 @@ class MainWindow(MainWindowCore):
                 'managed_binary_state': lambda *args, **kwargs: managed_binary_state(*args, **kwargs),
                 'managed_binary_usable': lambda *args, **kwargs: managed_binary_usable(*args, **kwargs),
                 'probe_whisper_runtime': lambda *args, **kwargs: probe_whisper_runtime(*args, **kwargs),
+                'whisper_runtime_is_current': lambda *args, **kwargs: whisper_runtime_is_current(*args, **kwargs),
                 'evaluate_sabr_support': lambda *args, **kwargs: evaluate_sabr_support(*args, **kwargs),
                 'maybe_auto_update_ytdlp': lambda *args, **kwargs: maybe_auto_update_ytdlp(*args, **kwargs),
                 'allowed_output_roots': lambda *args, **kwargs: allowed_output_roots(*args, **kwargs),

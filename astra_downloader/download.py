@@ -2692,9 +2692,10 @@ def local_subtitle_sidecar_exists(media_path):
     return False
 
 
-# The `g_lang` table in whisper.cpp v1.9.2 (src/whisper.cpp). whisper-cli
-# prints "unknown language" and exits 0 for anything else, so an unlisted
-# code reached the user as "completed without producing an SRT sidecar".
+# The `g_lang` table in whisper.cpp v1.9.6 (src/whisper.cpp), the same 100
+# codes as v1.9.2. whisper-cli prints "unknown language" and still exits 0
+# for anything else, so an unlisted code reached the user as "completed
+# without producing an SRT sidecar".
 WHISPER_LANGUAGE_CODES = frozenset({
     'en', 'zh', 'de', 'es', 'ru', 'ko', 'fr', 'ja', 'pt', 'tr', 'pl', 'ca',
     'nl', 'ar', 'sv', 'it', 'id', 'hi', 'fi', 'vi', 'he', 'uk', 'el', 'ms',

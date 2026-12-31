@@ -1761,6 +1761,83 @@ class WhisperRuntimeProvisioningTests(unittest.TestCase):
                 )
             self.assertEqual(fetched, [])
 
+    def test_a_runtime_from_the_last_pin_upgrades_unless_it_was_rolled_back_to(self):
+        # The left-alone test passes even if setup never read the stamp, so
+        # this one starts from the release the previous build pinned.
+        with tempfile.TemporaryDirectory() as tmpdir:
+            root = Path(tmpdir)
+            runtime_dir = root / "whisper"
+            runtime_path = runtime_dir / "whisper-cli.exe"
+            fetched = []
+
+            def fake_download(url, path, **_kwargs):
+                fetched.append(url)
+                self._archive(path)
+
+            with mock.patch.object(ad, "INSTALL_DIR", root), \
+                    mock.patch.object(ad, "WHISPER_BIN_DIR", runtime_dir), \
+                    mock.patch.object(ad, "WHISPER_BIN_PATH", runtime_path), \
+                    mock.patch.object(ad, "WHISPER_BIN_MIN_BYTES", 1), \
+                    mock.patch.object(ad, "download_file_atomic", fake_download), \
+                    mock.patch.object(ad, "check_download_disk_space", return_value=None), \
+                    mock.patch.object(ad, "verify_file_sha256", return_value=True), \
+                    mock.patch.object(ad, "probe_whisper_runtime", side_effect=self._fake_probe), \
+                    mock.patch.object(ad, "write_persistent_log"):
+                self._runtime(runtime_dir, b"old", "1.9.2")
+                pinned = FakeConfig({"ManagedBinaryPins": {"whisper": "1.9.2"}})
+                self.assertEqual(ad.provision_whisper_runtime(config=pinned), str(runtime_path))
+                self.assertEqual(fetched, [])
+
+                self.assertEqual(ad.provision_whisper_runtime(), str(runtime_path))
+                installed_version = ad.probe_managed_binary_version("whisper")
+
+            self.assertEqual(fetched, [ad.WHISPER_BIN_URL])
+            self.assertEqual(runtime_path.read_bytes(), b"cli")
+            self.assertEqual(installed_version, "1.9.6")
+
+    def test_startup_runs_setup_once_for_a_working_runtime_from_an_older_pin(self):
+        # Setup started only for a missing tool, so a working 1.9.2 runtime
+        # never reached provisioning and kept running forever.
+        import gui as gui_module
+
+        class ReachedServerStart(Exception):
+            pass
+
+        def window_for(current):
+            def reached(*_args):
+                raise ReachedServerStart
+
+            calls, logs = [], []
+            window = types.SimpleNamespace(
+                config=FakeConfig({"GenerateSubtitles": True}),
+                server_running=False, _server_starting=False,
+                _setup_running=False, _model_setup_attempted=False,
+                _dependencies={
+                    "managed_binary_usable": lambda *_args: True,
+                    "probe_whisper_runtime": lambda *_args: {"usable": True},
+                    "whisper_runtime_is_current": lambda _config: current,
+                    "clamp_int": reached,
+                },
+                _value=lambda name: name,
+                _append_log=logs.append,
+                _run_setup=lambda: calls.append("setup"),
+            )
+            return window, calls, logs
+
+        stale, calls, logs = window_for(False)
+        gui_module.MainWindowCore._start_server(stale)
+        self.assertEqual(calls, ["setup"])
+        self.assertIn("Updating whisper.cpp", logs[-1])
+        # Offline or refused: the next start goes ahead on the old runtime.
+        with self.assertRaises(ReachedServerStart):
+            gui_module.MainWindowCore._start_server(stale)
+        self.assertEqual(calls, ["setup"])
+
+        current, calls, _logs = window_for(True)
+        with self.assertRaises(ReachedServerStart):
+            gui_module.MainWindowCore._start_server(current)
+        self.assertEqual(calls, [])
+
     def test_roll_back_restores_the_retained_runtime_folder_and_pins_it(self):
         # The version probe read a key the runtime check never set, so every
         # Roll back failed with "retained-copy-unverified".

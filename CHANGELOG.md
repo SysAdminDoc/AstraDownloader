@@ -23,9 +23,11 @@ repository's git log.
 ### Changed
 
 - YouTube downloads let yt-dlp pick its own clients on the first try, as long as a JavaScript runtime is ready. Astra used to force one fixed set, which threw away the choice each yt-dlp release tunes. With YouTube cookies attached Astra never overrides yt-dlp, because yt-dlp picks a signed-in set on purpose. The fixed set is still used when no runtime works, and a retry switches to the other choice so it never repeats what just failed.
+- Local subtitles use whisper.cpp 1.9.6, up from 1.9.2. When whisper can't read the audio it now says so, instead of reporting that it finished without writing any subtitles.
 
 ### Fixed
 
+- A whisper.cpp update only reached installs whose copy had stopped working. With local subtitles on, Astra now updates a working older copy the next time it starts and keeps the old one for **Roll back**. If the download fails, it carries on with the copy it has. A copy you rolled back to stays put.
 - Choosing Register on the Browser extension page no longer drops an extension that paired on its own while the page was open. The saved list keeps any ID the field never showed.
 - Unticking every SponsorBlock category now means none. It used to save as every category, so there was no way to keep SponsorBlock on with nothing removed.
 - Running from source, two native host registrations at once could swap in each other's half-written launcher. Each write now uses a temporary file of its own.

@@ -8236,12 +8236,14 @@ class LocalSubtitleGenerationTests(unittest.TestCase):
         self.assertEqual(args[args.index("-pp") - 2], "-of")
 
     def test_whisper_sidecar_pin_has_a_verified_release_digest(self):
-        self.assertEqual(ad.WHISPER_BIN_VERSION, "1.9.2")
+        # v1.9.3 onward publish no files on the vX.Y.Z tag; the zip for 1.9.6
+        # is on build tag b5907, and GitHub lists this digest for it.
+        self.assertEqual(ad.WHISPER_BIN_VERSION, "1.9.6")
         self.assertEqual(
             ad.WHISPER_BIN_SHA256,
-            "49dcc16de826f20bd53d44f947a1ae49dfa81f86cad67a64d80820cb192d674a",
+            "ecca07b277d943e9b9f4712856a144b857271a6b333104e511e1988e80db582b",
         )
-        self.assertIn("/v1.9.2/whisper-bin-x64.zip", ad.WHISPER_BIN_URL)
+        self.assertTrue(ad.WHISPER_BIN_URL.endswith("/download/b5907/whisper-bin-x64.zip"))
 
     def test_transcription_gate_is_independent_of_download_limit(self):
         manager = ad.DownloadManager(

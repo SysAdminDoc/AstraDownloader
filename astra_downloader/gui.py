@@ -897,6 +897,7 @@ _REQUIRED_MAIN_WINDOW_DEPENDENCIES = frozenset({
     'WHISPER_BIN_MIN_BYTES',
     'WHISPER_BIN_PATH',
     'probe_whisper_runtime',
+    'whisper_runtime_is_current',
     'WHISPER_MODELS',
     'whisper_model_status',
     '_build_wsgi_server',
@@ -4833,6 +4834,7 @@ class MainWindowCore(
             )
         )
         runtime_missing = False
+        runtime_stale = False
         if self.config.get('GenerateSubtitles', False):
             try:
                 runtime_missing = not self._dependencies['probe_whisper_runtime'](
@@ -4842,9 +4844,19 @@ class MainWindowCore(
             except Exception:
                 # reason: an unprobeable Whisper runtime is treated as missing, which is the cautious answer
                 runtime_missing = True
-        if not tools_ready or ((model_missing or runtime_missing) and not self._model_setup_attempted):
-            self._append_log("Required download tools are missing or unusable. Starting setup...")
-            if model_missing or runtime_missing:
+            # A working runtime from an older pin never started setup, so a
+            # whisper.cpp bump reached only installs that broke first.
+            runtime_stale = (
+                not runtime_missing
+                and not self._dependencies['whisper_runtime_is_current'](self.config)
+            )
+        whisper_needed = model_missing or runtime_missing or runtime_stale
+        if not tools_ready or (whisper_needed and not self._model_setup_attempted):
+            if tools_ready and not (model_missing or runtime_missing):
+                self._append_log("Updating whisper.cpp for local subtitles. Starting setup...")
+            else:
+                self._append_log("Required download tools are missing or unusable. Starting setup...")
+            if whisper_needed:
                 self._model_setup_attempted = True
             self._run_setup()
             return
