@@ -941,6 +941,7 @@ _REQUIRED_MAIN_WINDOW_DEPENDENCIES = frozenset({
     'allowed_output_roots',
     'normalize_output_dir',
     'parse_native_extension_ids',
+    'save_chrome_extension_ids',
     'refresh_native_messaging_registration',
     'userscript_pairing',
     'extension_pairing',
@@ -8163,10 +8164,11 @@ class MainWindowCore(
             ),
             "SponsorBlock": self.cfg_sponsorblock.isChecked(),
             "SponsorBlockAction": self.cfg_sb_action.currentData(),
+            # "" would mean every category, so none ticked saves "none".
             "SponsorBlockCategories": ",".join(
                 name for name, box in self.cfg_sb_categories.items()
                 if box.isChecked()
-            ),
+            ) or "none",
             "ConcurrentFragments": self.cfg_fragments.value(),
             "MaxConcurrentDownloads": self.cfg_maxconcurrent.value(),
             "DownloadRetries": self.cfg_retries.value(),
@@ -8756,9 +8758,7 @@ class MainWindowCore(
         if state == 'paired':
             extension_id = pairing.client()
             # The route saved the ID on its own thread; show what it holds now.
-            self.cfg_native_chrome_ids.setText(
-                str(self.config.get("NativeChromeExtensionIds", "") or "")
-            )
+            self._show_native_chrome_ids(self.config.get("NativeChromeExtensionIds", ""))
             # Named so a stranger that won the race is easy to spot and remove.
             self._show_native_pairing_status(tr_format(
                 "Paired extension {id}. If that isn't the ID chrome://extensions "
@@ -8779,6 +8779,11 @@ class MainWindowCore(
                 "error",
             )
 
+    def _show_native_chrome_ids(self, text):
+        """Fill the ID field and remember what it showed, for Register's save."""
+        self._native_chrome_ids_shown = str(text or "")
+        self.cfg_native_chrome_ids.setText(self._native_chrome_ids_shown)
+
     def _apply_native_chrome_ids(self):
         """Save the Chrome/Edge extension IDs and re-register the native host.
 
@@ -8795,15 +8800,17 @@ class MainWindowCore(
                 "error",
             )
             return
-        normalized = ", ".join(ids)
-        update = getattr(self.config, "update", None)
-        if not callable(update) or not update({"NativeChromeExtensionIds": normalized}):
+        shown_text = getattr(self, "_native_chrome_ids_shown", None)
+        shown = None if shown_text is None else self._dependencies["parse_native_extension_ids"](
+            shown_text, browser="chrome")
+        saved, ids = self._dependencies["save_chrome_extension_ids"](self.config, ids, shown)
+        if not saved:
             self._show_native_pairing_status(
                 "Could not save the extension IDs. Check disk permissions and retry.",
                 "error",
             )
             return
-        self.cfg_native_chrome_ids.setText(normalized)
+        self._show_native_chrome_ids(", ".join(ids))
         registered = bool(
             self._dependencies["refresh_native_messaging_registration"]()
         )

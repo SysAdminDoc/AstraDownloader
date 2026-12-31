@@ -24,6 +24,9 @@ repository's git log.
 
 ### Fixed
 
+- Choosing Register on the Browser extension page no longer drops an extension that paired on its own while the page was open. The saved list keeps any ID the field never showed.
+- Unticking every SponsorBlock category now means none. It used to save as every category, so there was no way to keep SponsorBlock on with nothing removed.
+- Running from source, two native host registrations at once could swap in each other's half-written launcher. Each write now uses a temporary file of its own.
 - A subscription download you cancel stays cancelled. Astra used to record it as a failure and fetch it again on a later scan, up to three times. It now shows as cancelled in History and in the subscription's archive, and scans skip it until you choose **Allow again**. That covers items cancelled while they're still waiting in the queue too.
 - When local subtitles were skipped because the disk was full, the advice said to free space on the download folder's drive and download again. The audio is staged on the drive Astra is installed on, so the advice now names that drive, and **Retry subtitles** is all it takes once there's room.
 - The release SBOM's corresponding-source link for yt-dlp named the August 2026 release while the entry recorded a newer one. Staging only updated a link that still said `latest`, so it now moves a dated link to the release it resolved too.

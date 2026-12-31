@@ -71,7 +71,8 @@ __all__ = (
     "validate_site_profiles", "SITE_PROFILE_OVERRIDE_KEYS",
     "output_template_preview", "truncate_utf8_bytes", "WINDOWS_MAX_PATH",
     "normalize_sublangs", "normalize_subtitle_sleep",
-    "normalize_sponsorblock_categories", "SPONSORBLOCK_CATEGORIES", "normalize_impersonate_target",
+    "normalize_sponsorblock_categories", "SPONSORBLOCK_CATEGORIES", "SPONSORBLOCK_NO_CATEGORIES",
+    "normalize_impersonate_target",
     "normalize_subtitle_mode", "normalize_subtitle_format",
     "SUBTITLE_MODES", "SUBTITLE_FORMATS", "JAVASCRIPT_RUNTIME_CHOICES",
     "TRANSCRIPTION_MODEL_CHOICES",
@@ -1739,6 +1740,8 @@ SPONSORBLOCK_CATEGORIES = (
     "sponsor", "intro", "outro", "selfpromo", "preview", "filler",
     "interaction", "music_offtopic", "hook", "poi_highlight", "chapter",
 )
+# The saved value for "act on no category", since "" already means every one.
+SPONSORBLOCK_NO_CATEGORIES = "none"
 
 
 def normalize_sponsorblock_categories(value):
@@ -1757,6 +1760,9 @@ def normalize_sponsorblock_categories(value):
         raw = clean_text(value, "", 240)
     if raw.strip().lower() == "all":
         return ""
+    # Every box unticked. Saving "" for that turned it into every category.
+    if raw.strip().lower() == SPONSORBLOCK_NO_CATEGORIES:
+        return SPONSORBLOCK_NO_CATEGORIES
     known = []
     for name in raw.split(","):
         name = re.sub(r"[^a-z_]", "", name.strip().lower())

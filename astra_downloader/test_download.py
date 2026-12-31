@@ -6050,6 +6050,17 @@ class AnySiteDownloadArgvTests(unittest.TestCase):
                                with_cookies=False)
         self.assertNotIn('--sponsorblock-remove', other)
 
+    def test_unticking_every_sponsorblock_category_removes_nothing(self):
+        # Saving "" for no boxes meant every category to the argv builder.
+        self.assertEqual(ad.sanitize_config({"SponsorBlockCategories": "none"})["SponsorBlockCategories"],
+                         "none")
+        self.assertEqual(ad.normalize_sponsorblock_categories(""), "")
+        overrides = {"SponsorBlock": True, "SponsorBlockAction": "remove",
+                     "SponsorBlockCategories": "none"}
+        argv = self._argv_for("https://www.youtube.com/watch?v=abc",
+                              config_overrides=overrides, with_cookies=False)
+        self.assertFalse([arg for arg in argv if arg.startswith('--sponsorblock')])
+
 
 class PlaylistBoundTests(unittest.TestCase):
     """A pasted playlist can be bounded without reintroducing an archive."""

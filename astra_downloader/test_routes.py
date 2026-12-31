@@ -5445,12 +5445,14 @@ class NativeChromePairingUiTests(unittest.TestCase):
         window.native_pairing_status = self._TextWidget()
         window._dependencies = {
             "parse_native_extension_ids": ad.parse_native_extension_ids,
+            "save_chrome_extension_ids": ad.save_chrome_extension_ids,
             "refresh_native_messaging_registration": lambda: (
                 window.refresh_calls.append(True) or refresh_result
             ),
         }
         gui = gui_module_for_tests()
-        for name in ("_apply_native_chrome_ids", "_show_native_pairing_status"):
+        for name in ("_apply_native_chrome_ids", "_show_native_chrome_ids",
+                     "_show_native_pairing_status"):
             setattr(window, name, types.MethodType(
                 getattr(gui.MainWindowCore, name), window))
         return window
@@ -5948,6 +5950,17 @@ class NativeMessagingBootstrapTests(unittest.TestCase):
             self.assertEqual(dest.stat().st_mtime, 1_000_000_000)
             ad.write_native_host_launcher("C:\\py2\\python.exe", "C:\\a.py", dest)
             self.assertIn(b"C:\\py2\\python.exe", dest.read_bytes())
+
+    def test_a_launcher_write_uses_a_temp_name_of_its_own(self):
+        # The fixed "host.cmd.tmp" let two registrations at once swap in each
+        # other's half-written file, and anything left at that name broke it.
+        with tempfile.TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "host.cmd"
+            (Path(tmp) / "host.cmd.tmp").mkdir()
+            ad.write_native_host_launcher("C:\\py\\python.exe", "C:\\a.py", dest)
+            self.assertIn(b"C:\\py\\python.exe", dest.read_bytes())
+            self.assertEqual(sorted(path.name for path in Path(tmp).iterdir()),
+                             ["host.cmd", "host.cmd.tmp"])
 
     @unittest.skipUnless(sys.platform == "win32", "cmd.exe runs the launcher")
     def test_the_launcher_starts_python_with_the_exact_paths(self):

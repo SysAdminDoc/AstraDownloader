@@ -139,9 +139,8 @@ class ExtensionPageMixin:
             "fieldHint", word_wrap=True,
         ))
         chrome_row = QHBoxLayout()
-        self.cfg_native_chrome_ids = QLineEdit(
-            str(self.config.get("NativeChromeExtensionIds", "") or "")
-        )
+        self._native_chrome_ids_shown = str(self.config.get("NativeChromeExtensionIds", "") or "")
+        self.cfg_native_chrome_ids = QLineEdit(self._native_chrome_ids_shown)
         self.cfg_native_chrome_ids.setPlaceholderText(
             tr("32-letter extension ID. Separate multiple IDs with commas.")
         )

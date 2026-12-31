@@ -5100,6 +5100,12 @@ class SettingsNavigationTests(unittest.TestCase):
         ticked = {name for name, box in window.cfg_sb_categories.items() if box.isChecked()}
         self.assertEqual(ticked, {"sponsor", "intro"})
 
+        # Unticked on purpose stays unticked.
+        window = self._window(FakeConfig({"SponsorBlockCategories": "none"}))
+        self.assertFalse(any(box.isChecked() for box in window.cfg_sb_categories.values()))
+        window._reload_settings_form()
+        self.assertFalse(any(box.isChecked() for box in window.cfg_sb_categories.values()))
+
     def test_restore_defaults_reports_changes_and_refreshes_the_form(self):
         class MutableConfig(FakeConfig):
             def __init__(self, data=None):

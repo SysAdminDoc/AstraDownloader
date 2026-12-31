@@ -11,11 +11,6 @@ ID scheme: `AD-nn`, continue sequentially from the highest ID ever used, retired
 ### P1
 
 ### P2
-- [ ] P2 | AD-167 | Pairing and launcher loose ends
-  Why: Register on the Browser extension page writes the ID field outside `_EXTENSION_ID_SAVE_LOCK`, so it can drop an ID a route just paired; `write_native_host_launcher` uses a fixed `.tmp` name; unticking every SponsorBlock box saves "" (every category), so there's no way to pick none.
-  Acceptance: each fixed, with a test.
-  Where: `astra_downloader/gui.py` `_apply_native_chrome_ids`, `astra_downloader/astra_downloader.py` `write_native_host_launcher`, the SponsorBlock save in `gui.py`.
-  Note (2026-12-31): moved up from P3 because AD-178's Remove action writes the same allowlist, so the lock and temp-file parts go first.
 - [ ] P2 | AD-178 | Tell the user when a browser extension pairs on its own
   Why: with **Let browser extensions connect without asking** on (the default), a new extension ID joins the native-host allowlist with only a `server.log` line, so an extension the user never meant to connect gets the session token unseen. The Remove action below writes the same allowlist the pairing route writes, and that save path still races (AD-167), so AD-167's lock and temp-file fixes come first.
   Evidence: the pairing save path in `astra_downloader/astra_downloader.py` (the `open_pairing_enabled` branch ending in `write_persistent_log`); `astra_downloader/gui.py` `_refresh_extension_pairing` shows a status only while a pairing window is open; `_apply_native_chrome_ids` saves outside `_EXTENSION_ID_SAVE_LOCK`.

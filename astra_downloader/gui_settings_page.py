@@ -104,12 +104,13 @@ class SettingsPageMixin:
         An empty setting means every category, so every box is ticked; the
         page used to open with none ticked while a reload ticked them all.
         """
-        selected = {
-            name for name in self._dependencies['normalize_sponsorblock_categories'](
-                self.config.get("SponsorBlockCategories", "")
-            ).split(",")
-            if name
-        }
+        saved = self._dependencies['normalize_sponsorblock_categories'](
+            self.config.get("SponsorBlockCategories", "")
+        )
+        if saved == "none":
+            # Every box was unticked on purpose (SPONSORBLOCK_NO_CATEGORIES).
+            return set()
+        selected = {name for name in saved.split(",") if name}
         return selected or set(self._value('SPONSORBLOCK_CATEGORIES'))
 
     def _update_pacing_guidance(self, *_args):

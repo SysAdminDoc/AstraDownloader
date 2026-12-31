@@ -97,6 +97,21 @@ class OpenPairingTests(unittest.TestCase):
         self.assertEqual(ad._trim_paired_chrome_ids(["a", "b", "c"], 2), ["b", "c"])
         self.assertEqual(ad._trim_paired_chrome_ids([published, "a", "b"], 1), [published])
 
+    def test_register_keeps_an_id_paired_after_the_field_was_filled(self):
+        first, removed, paired = chrome_id(1), chrome_id(2), chrome_id(3)
+        config = FakeConfig({"NativeChromeExtensionIds": f"{first}, {removed}"})
+        shown = ad.parse_native_extension_ids(config.get("NativeChromeExtensionIds"), browser="chrome")
+        # A route pairs while the page still shows the old list...
+        self.assertTrue(self.pair(config, paired)["ok"])
+        # ...and the user removes one ID from that stale list and registers.
+        saved, stored = ad.save_chrome_extension_ids(config, [first], shown)
+        self.assertTrue(saved)
+        self.assertEqual(stored, [first, paired])
+        self.assertEqual(
+            ad.parse_native_extension_ids(config.get("NativeChromeExtensionIds"), browser="chrome"),
+            [first, paired],
+        )
+
     def test_the_userscript_pairs_without_the_window(self):
         closed = ad.UserscriptPairingWindow()
         config = FakeConfig({"ServerToken": TOKEN})

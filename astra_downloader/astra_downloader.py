@@ -6099,10 +6099,20 @@ def write_native_host_launcher(python_exe, script_path, dest):
     except OSError:
         # reason: no launcher yet, or one that can't be read; write it fresh
         pass
-    tmp = dest.with_name(dest.name + ".tmp")
-    # Bytes, not text mode, so the CRLFs aren't doubled into CR CR LF.
-    tmp.write_bytes(body)
-    tmp.replace(dest)
+    # A name of its own, so two registrations at once can't swap in each
+    # other's half-written file.
+    tmp = dest.with_name(f"{dest.name}.{uuid.uuid4().hex}.tmp")
+    try:
+        # Bytes, not text mode, so the CRLFs aren't doubled into CR CR LF.
+        tmp.write_bytes(body)
+        tmp.replace(dest)
+    except BaseException:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            # reason: the original error matters more than a stray temp file
+            pass
+        raise
     return dest
 
 
@@ -6223,6 +6233,26 @@ def _trim_paired_chrome_ids(ids, keep):
     room = max(0, keep - len(published))
     kept = set(published) | set(others[-room:] if room else [])
     return [value for value in ids if value in kept]
+
+
+def save_chrome_extension_ids(config, ids, shown=None):
+    """Save the Browser extension page's Chrome and Edge ID list.
+
+    The page saves the whole list its field holds, but a pairing route may
+    have saved an ID since the field was filled. Under the route's lock, a
+    saved ID the field never showed is kept, so Register can't drop it.
+    ``shown`` is the list the field was filled with; None means the saved
+    list. Returns ``(saved, ids_as_stored)``.
+    """
+    key = "NativeChromeExtensionIds"
+    ids = list(ids)
+    with _EXTENSION_ID_SAVE_LOCK:
+        current = parse_native_extension_ids(config.get(key, ""), browser="chrome")
+        seen = set(current if shown is None else shown)
+        stored = ids + [value for value in current if value not in seen and value not in ids]
+        update = getattr(config, "update", None)
+        saved = callable(update) and bool(update({key: ", ".join(stored)}))
+    return saved, stored
 
 
 def pair_browser_extension(config, origin, requested_id="", refresh=None, window=None):
@@ -7401,6 +7431,7 @@ class DownloadManager(DownloadManagerCore):
                 'check_delivered_media': lambda *args, **kwargs: check_delivered_media(*args, **kwargs),
                 'normalize_output_dir': lambda *args, **kwargs: normalize_output_dir(*args, **kwargs),
                 'parse_native_extension_ids': lambda *args, **kwargs: parse_native_extension_ids(*args, **kwargs),
+                'save_chrome_extension_ids': lambda *args, **kwargs: save_chrome_extension_ids(*args, **kwargs),
                 'refresh_native_messaging_registration': lambda: refresh_native_messaging_registration(),
                 'userscript_pairing': lambda: USERSCRIPT_PAIRING,
                 'extension_pairing': lambda: EXTENSION_PAIRING,
@@ -8271,6 +8302,7 @@ class MainWindow(MainWindowCore):
                 'allowed_output_roots': lambda *args, **kwargs: allowed_output_roots(*args, **kwargs),
                 'normalize_output_dir': lambda *args, **kwargs: normalize_output_dir(*args, **kwargs),
                 'parse_native_extension_ids': lambda *args, **kwargs: parse_native_extension_ids(*args, **kwargs),
+                'save_chrome_extension_ids': lambda *args, **kwargs: save_chrome_extension_ids(*args, **kwargs),
                 'refresh_native_messaging_registration': lambda: refresh_native_messaging_registration(),
                 'userscript_pairing': lambda: USERSCRIPT_PAIRING,
                 'extension_pairing': lambda: EXTENSION_PAIRING,
