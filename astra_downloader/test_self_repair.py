@@ -622,9 +622,9 @@ class UpdateAfterFailureTests(unittest.TestCase):
                  mock.patch.object(ad, "write_persistent_log"), \
                  mock.patch.object(ad, "_run_ytdlp_self_update",
                                    lambda *_a, **_k: started.set()):
-                ad.maybe_auto_update_ytdlp(config, lambda: 0)
+                ad.maybe_auto_update_ytdlp(config)
                 self.assertFalse(started.wait(0.3))
-                ad.maybe_auto_update_ytdlp(config, lambda: 0, after_failure=True)
+                ad.maybe_auto_update_ytdlp(config, after_failure=True)
                 self.assertTrue(started.wait(10))
 
 

@@ -4218,12 +4218,6 @@ class UpdateYtdlpEndpointTests(unittest.TestCase):
         api = ad.create_api(config, manager, FakeHistory())
         return api.test_client()
 
-    @staticmethod
-    def _counts(*values):
-        """An active_count that answers each value in turn, then the last."""
-        answers = list(values)
-        return lambda: answers.pop(0) if len(answers) > 1 else answers[0]
-
     @contextlib.contextmanager
     def _release(self, *, version='2026.05.10', payload=b'new-ytdlp',
                  expected_sha=None, download_error=None, probe=None):
@@ -4284,16 +4278,25 @@ class UpdateYtdlpEndpointTests(unittest.TestCase):
         self.assertFalse(body.get("ok"))
         self.assertIn("not installed", body["error"])
 
-    def test_in_flight_downloads_block_update_with_409(self):
+    def test_running_downloads_no_longer_block_the_update(self):
+        # The update goes into a new folder, so a running download keeps
+        # the copy it started with and there is nothing to wait for. A
+        # second update while one runs is the only conflict left.
         client = self._client(in_flight=2)
-        resp = client.post("/update-ytdlp", headers={"X-Auth-Token": self.TOKEN})
+        legacy = ad.YTDLP_PATH
+        with self._release():
+            resp = client.post("/update-ytdlp", headers={"X-Auth-Token": self.TOKEN})
+            self.assertNotEqual(ad.YTDLP_PATH, legacy)
+        self.assertEqual(resp.status_code, 200)
+        self.assertEqual(legacy.read_bytes(), b'old-ytdlp')
+
+        self.assertTrue(ad._YTDLP_UPDATE_LOCK.acquire(blocking=False))
+        try:
+            resp = client.post("/update-ytdlp", headers={"X-Auth-Token": self.TOKEN})
+        finally:
+            ad._YTDLP_UPDATE_LOCK.release()
         self.assertEqual(resp.status_code, 409)
-        body = resp.get_json()
-        self.assertFalse(body.get("ok"))
-        self.assertEqual(body.get("inFlight"), 2)
-        # Error must explain WHY the update is blocked so the popup
-        # can render an actionable status string.
-        self.assertIn("in flight", body["error"])
+        self.assertEqual(resp.get_json().get("error_code"), 'update-in-progress')
 
     def test_successful_self_update_returns_200_with_version_delta(self):
         client = self._client()

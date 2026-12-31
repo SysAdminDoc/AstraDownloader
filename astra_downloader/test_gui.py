@@ -701,7 +701,9 @@ class CompanionGuiPolicyTests(unittest.TestCase):
         self.assertIn("video download folder", window.cfg_dl_path.description)
         self.assertEqual(window.statuses[-1][1], "danger")
 
-    def test_manual_ytdlp_update_defers_while_downloads_are_active(self):
+    def test_manual_ytdlp_update_runs_while_downloads_are_active(self):
+        # Downloads used to hold this button back because the update
+        # replaced the file they ran. It now goes into a new folder.
         class ExistingPath:
             @staticmethod
             def exists():
@@ -713,8 +715,19 @@ class CompanionGuiPolicyTests(unittest.TestCase):
                 return 2
 
         class Button:
-            def setEnabled(self, _value):
-                raise AssertionError("deferred update must not enter a busy state")
+            enabled = True
+
+            def setEnabled(self, value):
+                self.enabled = value
+
+        finished = threading.Event()
+        results = []
+
+        class Signal:
+            @staticmethod
+            def emit(result):
+                results.append(result)
+                finished.set()
 
         class Harness:
             pass
@@ -724,15 +737,22 @@ class CompanionGuiPolicyTests(unittest.TestCase):
         window.btn_check_updates = Button()
         window.logs = []
         window.statuses = []
+        window.config = object()
         window._append_log = window.logs.append
         window._show_settings_status = lambda message, tone="neutral": window.statuses.append((message, tone))
+        window._set_control_label = lambda _button, _text: None
         window._value = lambda name: ExistingPath() if name == "YTDLP_PATH" else None
+        window._dependencies = {
+            '_run_ytdlp_self_update': lambda _config, source_tag: {'ok': True, 'source': source_tag},
+        }
+        window.tools_update_finished = Signal()
 
         ad.MainWindow._force_ytdlp_update(window)
 
-        self.assertIn("2 download(s)", window.logs[-1])
-        self.assertIn("active downloads", window.statuses[-1][0])
-        self.assertEqual(window.statuses[-1][1], "warning")
+        self.assertTrue(finished.wait(10))
+        self.assertEqual(results, [{'ok': True, 'source': 'gui'}])
+        self.assertFalse(window.btn_check_updates.enabled)
+        self.assertFalse(any("deferred" in line for line in window.logs))
 
     def test_manual_ytdlp_completion_restores_button_and_reports_recovery(self):
         class Button:

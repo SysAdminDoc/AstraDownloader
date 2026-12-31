@@ -5009,9 +5009,7 @@ class MainWindowCore(
         self._update_server_ui()
 
         # Auto-update yt-dlp — throttled so a start never repeats the check.
-        self._dependencies['maybe_auto_update_ytdlp'](
-            self.config, self.dl_manager.active_count
-        )
+        self._dependencies['maybe_auto_update_ytdlp'](self.config)
 
     def _stop_server(self):
         if self._server_starting:
@@ -7713,16 +7711,6 @@ class MainWindowCore(
         if not self._value('YTDLP_PATH').exists():
             self._append_log("yt-dlp is not installed yet. Run setup first.")
             self._show_settings_status("Install yt-dlp before checking for updates.", "warning")
-            return
-        active_downloads = self.dl_manager.active_count()
-        if active_downloads:
-            self._append_log(
-                f"yt-dlp update deferred: {active_downloads} download(s) are still active."
-            )
-            self._show_settings_status(
-                "Wait for active downloads to finish before updating yt-dlp.",
-                "warning",
-            )
             return
         self._append_log("Forcing yt-dlp self-update…")
         self.btn_check_updates.setEnabled(False)

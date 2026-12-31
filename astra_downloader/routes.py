@@ -2083,12 +2083,11 @@ def _register_system_routes(api, context, dependencies):
 
         Gates:
         - 401 when the per-install token doesn't match.
-        - 409 when at least one download is in flight; the user-visible
-          error explains the reason. yt-dlp's ``-U`` atomically replaces
-          the binary, and on Windows an in-flight
-          ``subprocess.Popen([YTDLP_PATH, ...])`` can race the replace
-          with a file-in-use error.
+        - 409 when another yt-dlp update is already running.
         - 503 when yt-dlp.exe is not present.
+
+        Running downloads don't block it. The update goes into a new
+        folder, so a download keeps the copy it started with.
 
         Returns the structured result from ``_run_ytdlp_self_update``
         so the popup can show ``version_before -> version_after`` and
@@ -2101,25 +2100,14 @@ def _register_system_routes(api, context, dependencies):
                 "error": "yt-dlp is not installed yet. Finish the Astra Downloader setup first.",
                 "ok": False,
             }, 503)
-        in_flight = dl_manager.active_count()
-        if in_flight > 0:
-            active_downloads = (
-                f"{in_flight} download is"
-                if in_flight == 1
-                else f"{in_flight} downloads are"
-            )
-            return cors_response(
-                {
-                    "error": f"{active_downloads} still in flight. Wait for them to finish, then try again.",
-                    "ok": False,
-                    "inFlight": in_flight,
-                },
-                409,
-            )
         result = _run_ytdlp_self_update(config, source_tag='manual')
-        # 200 with ok:true on success, 500 otherwise, so the popup can branch
-        # on HTTP status as well as the body field.
-        return cors_response(result, 200 if result.get('ok') else 500)
+        # 200 with ok:true on success, 409 while another update runs and 500
+        # otherwise, so the popup can branch on HTTP status as well as the body.
+        if result.get('ok'):
+            return cors_response(result, 200)
+        if result.get('error_code') == 'update-in-progress':
+            return cors_response(result, 409)
+        return cors_response(result, 500)
 
     @api.route('/update', methods=['POST'])
     def update_companion():

@@ -4851,7 +4851,7 @@ class DownloadWorkerRaceGuardTests(unittest.TestCase):
         manager = self._manager()
         calls = []
         manager._dependencies['maybe_auto_update_ytdlp'] = (
-            lambda config, active_count_fn: calls.append((config, active_count_fn))
+            lambda *args, **kwargs: calls.append((args, kwargs))
         )
         dl_id, err = manager.start_download("https://www.youtube.com/watch?v=autoupd001")
         self.assertIsNone(err)
@@ -4874,6 +4874,24 @@ class DownloadWorkerRaceGuardTests(unittest.TestCase):
         manager._worker_entry(download)
 
         refresh.assert_called_once_with("queue-idle")
+
+    def test_a_failure_asks_for_an_update_while_other_downloads_run(self):
+        manager = self._manager()
+        download = ad.Download("dl_after_failure_hook", "https://example.com/video")
+        download.status = "failed"
+        download.auto_attempts = 1
+        download.auto_retry_code = 'blocked-by-site'
+        with manager._lock:
+            manager._running_ids.update({download.id, "dl_still_running"})
+        manager._run_download = lambda _download: None
+        manager._schedule = lambda: None
+        refresh = mock.Mock()
+        manager.maybe_refresh_ytdlp = refresh
+
+        manager._worker_entry(download)
+
+        self.assertEqual(manager.active_count(), 1)
+        refresh.assert_called_once_with("after-failure")
 
     def test_maybe_refresh_ytdlp_is_a_safe_noop_without_the_hook(self):
         manager = self._manager()

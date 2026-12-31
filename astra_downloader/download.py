@@ -5176,17 +5176,16 @@ class DownloadManagerCore:
                 self._sweep_download_intermediates(dl)
             if not self._closing:
                 self._schedule()
-                # Queue drained to idle: this is the race-free window to
-                # actually apply a yt-dlp update that was deferred while
-                # downloads were running. No yt-dlp.exe is in flight, so the
-                # staged binary can be swapped in without a file-in-use race.
-                if self.active_count() == 0:
-                    self.maybe_refresh_ytdlp(
-                        'after-failure'
-                        if dl.auto_attempts
+                # A failure a newer yt-dlp usually fixes asks for a check
+                # right away, even with other downloads running, since the
+                # update goes into a new folder. The routine check waits
+                # for the queue to go idle.
+                if (dl.auto_attempts
                         and dl.auto_retry_code in UPDATE_RELATED_FAILURES
-                        and dl.status != 'complete' else 'queue-idle'
-                    )
+                        and dl.status != 'complete'):
+                    self.maybe_refresh_ytdlp('after-failure')
+                elif self.active_count() == 0:
+                    self.maybe_refresh_ytdlp('queue-idle')
 
     @staticmethod
     def _host_backoff_key(url):
@@ -8418,18 +8417,14 @@ class DownloadManagerCore:
             )
 
     def maybe_refresh_ytdlp(self, reason):
-        """Open the throttled, race-safe yt-dlp auto-update window from the
-        download path.
+        """Ask the throttled yt-dlp updater for a check from the download path.
 
-        Called when the queue drains to idle — the moment no yt-dlp.exe is in
-        flight. The updater it delegates to is throttled (one check per interval),
-        stages a *sibling* copy, verifies ``--version``, keeps a byte-verified
-        rollback, and only atomically swaps the live binary when no download is
-        running — so an in-flight download is never blocked or corrupted. This
-        is what keeps yt-dlp current WITHOUT shipping a new extension or
-        companion build: fresh yt-dlp releases land automatically the next time
-        the user downloads, or the moment the queue goes idle. Best-effort and
-        fully swallowed — an update hiccup must never fail a download."""
+        Called when the queue drains to idle, and right after a download
+        fails in a way a newer yt-dlp usually fixes. The updater checks once
+        per interval and installs into a new folder, so a running download
+        keeps its copy. This keeps yt-dlp current without a new extension or
+        companion build. Best-effort and fully swallowed, because an update
+        hiccup must never fail a download."""
         hook = self._dependencies.get('maybe_auto_update_ytdlp')
         if hook is None:
             return
@@ -8437,9 +8432,9 @@ class DownloadManagerCore:
             if reason == 'after-failure':
                 # A site change is often already fixed upstream, so this one
                 # doesn't wait for the ordinary interval.
-                hook(self.config, self.active_count, after_failure=True)
+                hook(self.config, after_failure=True)
             else:
-                hook(self.config, self.active_count)
+                hook(self.config)
         except Exception as exc:  # noqa: BLE001
             try:
                 self._dependencies['write_persistent_log'](

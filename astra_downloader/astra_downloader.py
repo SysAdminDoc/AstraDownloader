@@ -3416,7 +3416,7 @@ def _downloads_may_be_running_ytdlp(active_count_fn):
     try:
         return int(active_count_fn() or 0) > 0
     except Exception:  # noqa: BLE001
-        # reason: an unreadable queue is treated as busy, the same way maybe_auto_update_ytdlp defers
+        # reason: an unreadable queue is treated as busy, so ffmpeg is not replaced under a download
         return True
 
 
@@ -3737,23 +3737,15 @@ def _run_ytdlp_self_update(config, source_tag):
             mark_ytdlp_update_attempt(config, succeeded=False)
         _YTDLP_UPDATE_LOCK.release()
 
-def maybe_auto_update_ytdlp(config, active_count_fn=None, after_failure=False):
-    """Background-run yt-dlp -U when more than a day has passed.
+def maybe_auto_update_ytdlp(config, *, after_failure=False):
+    """Check for a yt-dlp update in the background once the interval passed.
 
-    Fire-and-forget in a daemon thread so startup isn't blocked. The exit code
-    is logged (previously swallowed entirely).
+    Fire-and-forget in a daemon thread so startup isn't blocked. The result
+    is logged.
 
-    v4.47.0 NF26: when ``active_count_fn`` is provided and returns > 0, the
-    update is deferred. yt-dlp's ``-U`` flag atomically replaces the binary,
-    and on Windows the in-flight ``subprocess.Popen([YTDLP_PATH, ...])`` of
-    an active download can race the replace with file-in-use errors. Callers
-    in the GUI / server path pass ``dl_manager.active_count`` so the check
-    consults the live queue without coupling this function to the manager
-    instance.
-
-    A download that starts while the update is fetched keeps the copy it
-    started with: the update goes into a new folder and only later spawns
-    use it.
+    Running downloads don't hold the update back. It goes into a new
+    folder, so a download keeps the copy it started with and only later
+    spawns use the new one.
 
     ``after_failure`` shortens the interval, because the fix for a site that
     changed is usually a yt-dlp build published since the last check.
@@ -3777,24 +3769,6 @@ def maybe_auto_update_ytdlp(config, active_count_fn=None, after_failure=False):
     )
     if not should_check_ytdlp_update(config, interval_hours):
         return
-    if active_count_fn is not None:
-        try:
-            in_flight = int(active_count_fn() or 0)
-        except Exception as e:  # noqa: BLE001
-            # The update replaces an executable used by active workers.  An
-            # unknown activity state is therefore unsafe; defer and retry on
-            # the next scheduled check instead of failing open into a race.
-            write_persistent_log(
-                f"yt-dlp auto-update deferred. Active-count probe failed: {e}"
-            )
-            return
-        if in_flight > 0:
-            write_persistent_log(
-                f"yt-dlp auto-update deferred. {in_flight} active download(s); "
-                f"next check at the configured 24h throttle."
-            )
-            return
-
     threading.Thread(
         target=lambda: _run_ytdlp_self_update(config, source_tag='auto'),
         daemon=True,
@@ -8212,7 +8186,7 @@ def run_self_maintenance(config, active_count_fn=None):
     step('JavaScript runtime', check_runtime)
     if not is_portable_mode():
         step('browser connection', ensure_system_integrations)
-    step('yt-dlp update', lambda: maybe_auto_update_ytdlp(config, active_count_fn))
+    step('yt-dlp update', lambda: maybe_auto_update_ytdlp(config))
     return {'ok': not failed, 'repaired': repaired, 'failed': failed}
 
 

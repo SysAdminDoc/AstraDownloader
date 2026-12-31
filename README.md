@@ -110,7 +110,7 @@ Astra Downloader doesn't collect telemetry or analytics and never gives your PC 
 | What | When | How to turn it off |
 | --- | --- | --- |
 | App update check | About 90 seconds after start, then every six hours | **Check GitHub for new versions** in Settings under Maintenance or in the install window, or `--no-update-check` with `--install` |
-| yt-dlp updates | At most every 12 hours, when the server starts and when the queue goes idle | **Keep yt-dlp up to date automatically** in the same two places, or `--no-ytdlp-updates` with `--install` |
+| yt-dlp updates | At most every 12 hours, when the server starts, during the six-hour self-check and when the queue goes idle. After a site refuses a download it can check again an hour after the last check. | **Keep yt-dlp up to date automatically** in the same two places, or `--no-ytdlp-updates` with `--install` |
 | FFmpeg refresh | During the six-hour self-check, when FFmpeg is over 30 days old and nothing is downloading | Pin FFmpeg's version in Settings under Maintenance. There's no other switch yet. |
 | Setup and repairs | First-run setup downloads yt-dlp, FFmpeg, the app icon and, when YouTube needs one, a JavaScript runtime (Deno or QuickJS). The self-check replaces any of them that goes missing or stops working. | None. Every download is checked against its published SHA-256. |
 
