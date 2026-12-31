@@ -3282,6 +3282,8 @@ def summarize_ytdlp_formats(info):
         acodec = f.get('acodec') or 'none'
         if f.get('ext') == 'mhtml' or (vcodec == 'none' and acodec == 'none'):
             continue
+        exact_size = int(f.get('filesize') or 0)
+        estimated_size = 0 if exact_size else int(f.get('filesize_approx') or 0)
         out.append({
             'format_id': str(f.get('format_id')),
             'ext': f.get('ext') or '',
@@ -3292,7 +3294,11 @@ def summarize_ytdlp_formats(info):
             'acodec': acodec,
             'has_video': vcodec != 'none',
             'has_audio': acodec != 'none',
-            'filesize': int(f.get('filesize') or f.get('filesize_approx') or 0),
+            # Older clients read one size, so an estimate still fills it.
+            # filesize_approx appears only then, with the same value, which
+            # is how a client tells an estimate from an exact size.
+            'filesize': exact_size or estimated_size,
+            **({'filesize_approx': estimated_size} if estimated_size else {}),
             'tbr': f.get('tbr') or 0,
             'format_note': (f.get('format_note') or '')[:80],
             # Carried so a SABR-only URL can be recognised before a run

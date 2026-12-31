@@ -788,6 +788,9 @@ class ApiSecurityTests(unittest.TestCase):
         self.assertFalse(audio["has_video"])
         self.assertTrue(audio["has_audio"])
         self.assertEqual(audio["filesize"], 500)
+        # The estimate says so in its own field; an exact size doesn't.
+        self.assertEqual(audio["filesize_approx"], 500)
+        self.assertNotIn("filesize_approx", muxed)
         self.assertEqual(summary["id"], "abc")
 
     def test_summarize_ytdlp_playlist_is_bounded_and_ui_safe(self):

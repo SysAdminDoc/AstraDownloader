@@ -22,6 +22,7 @@ repository's git log.
 
 ### Changed
 
+- The format list Astra hands to the browser extension now says when a size is only yt-dlp's estimate, in a separate `filesize_approx` field. `filesize` still carries the number for older extension versions.
 - YouTube downloads let yt-dlp pick its own clients on the first try, as long as a JavaScript runtime is ready. Astra used to force one fixed set, which threw away the choice each yt-dlp release tunes. With YouTube cookies attached Astra never overrides yt-dlp, because yt-dlp picks a signed-in set on purpose. The fixed set is still used when no runtime works, and a retry switches to the other choice so it never repeats what just failed.
 - Local subtitles use whisper.cpp 1.9.6, up from 1.9.2. When whisper can't read the audio it now says so, instead of reporting that it finished without writing any subtitles.
 
