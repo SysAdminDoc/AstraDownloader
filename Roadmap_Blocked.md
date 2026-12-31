@@ -28,19 +28,19 @@ beside yt-dlp rather than inside it.
   `bgutil-pot-windows-x86_64.exe` (45.7 MB), which is a managed binary this
   app could own. It ships no checksum sidecar file, but the GitHub release
   API carries a per-asset `digest`, and `fetch_expected_sha256` could be
-  taught to read it | the app already talks to that API and already meters
+  taught to read it. The app already talks to that API and already meters
   its anonymous budget.
 
 **What is blocked:** adding a runtime helper to `license-policy.json` requires
 `"licenseReviewed": true`, and `scripts/resolve-runtime-helpers.js` refuses to
-approve an entry without it | on purpose, so that adding a helper cannot
+approve an entry without it. That's on purpose, so that adding a helper cannot
 approve it by simply running staging. Reading a third party's terms and
 accepting them on the maintainer's behalf is the human judgement that gate
 exists to demand. A 45.7 MB binary that talks to YouTube on the user's behalf
 is also exactly the kind of dependency that deserves it.
 
 **Also unvalidated:** the acceptance says "a video that previously failed
-`po-token-required` succeeds". That precondition cannot be manufactured | it
+`po-token-required` succeeds". That precondition cannot be manufactured, since it
 needs YouTube to be gating this machine at the time of the test. Whoever picks
 this up needs a reproducible failing video, not a green suite.
 
@@ -49,6 +49,10 @@ chain, decides whether a 45.7 MB third-party binary belongs in this install,
 and sets `licenseReviewed` on the policy entry. The implementation after that
 is: manage the exe like Deno, run it in HTTP-server mode on loopback, mint per
 video, and pass the token on argv. No plugin directory is enabled at any point.
+
+**Recheck (2026-12-31):** the Rust provider is GPL-3.0, its last release is still v0.8.1 (2026-03-11) and the repository was last pushed 2026-07-30. The Node provider's HTTP server had a remote code execution advisory for binding to every interface (GHSA-qpv9-8xfj-xx9m, fixed in 2.0.0). yt-dlp's PO Token Guide lists the `tv` client as needing no token, but `web` (part of yt-dlp's signed-in set) needs one for subtitles and media requests. NeoDLP now ships the Rust provider through a yt-dlp plugin, which Astra's `--no-plugin-dirs` posture rules out.
+
+**Recommend:** keep it parked, because yt-dlp's anonymous default clients need no token and a signed-in download can fall back to `tv_downgraded`, the 403s in the December record didn't change with the player client, the candidate binary has had no release in nine months, and a token server is exactly the kind of local listener that went wrong upstream. The risk is that YouTube starts gating the default clients. Fallback if that happens: take the Rust exe as a managed helper bound to 127.0.0.1 only, with the per-asset digest check, and record the GPL-3.0 review in `license-policy.json`.
 
 ## AD-53 | Set `SABR_NATIVE_MIN_VERSION` | waits on an upstream merge
 
@@ -62,6 +66,8 @@ says "do not invent a version while the PR is open", and the whole value of
 the constant is that it names the first stable release that actually contains
 the change.
 
+**Recheck (2026-12-31):** #13515 is still open, last updated 2026-12-31 and labelled needs-testing. No stable release contains it.
+
 **To unblock:** when a yt-dlp stable ships #13515, set
 `SABR_NATIVE_MIN_VERSION` to that version. Nothing else changes; the pill
 flips on its own.
@@ -73,6 +79,7 @@ each actually needs:
 
 1. **The signed-release chain.** The release is unsigned and has a SHA-256 sidecar. A checksum is not a publisher signature. Exercising a signed chain needs a certificate the maintainer would
    have to buy and hold.
+   Update (2026-12-31): SignPath Foundation signs qualifying open-source projects for free, so this area is now an implementation item, AD-175 in `ROADMAP.md`. Strike it here once a signed release exists.
 2. **The whisper transcription live path.** Needs a real audio file and the
    whisper.cpp model downloaded for a live run, not a fixture.
 3. **Native-host stdio against a real Chrome profile.** Needs a browser
@@ -98,11 +105,13 @@ ffmpeg and JavaScript-runtime pills tone on state. Nothing in this repository
 can change that, and a downloader-side change would be inventing a second
 health surface for one consumer.
 
-**To unblock:** ship it in Astra Deck | add `preflight` to the normalizer's
+**To unblock:** ship it in Astra Deck. Add `preflight` to the normalizer's
 allowed keys and tone the yt-dlp pill from the `ytdlp-freshness` check,
 naming the floor when `belowSecurityFloor` is set. Verify against a running
 Astra Downloader reporting a below-floor version, which
 `ManagedBinaryPins` makes reproducible without waiting for a real old build.
+
+**Recheck (2026-12-31):** still unshipped. Astra Deck's extension code has no `belowSecurityFloor` read. It matters more once AD-171 raises the floors, because more existing installs will report below them.
 
 ## AD-85 | Sign update metadata independently of release hosting | needs the maintainer's keys and a signing cadence
 
@@ -115,6 +124,8 @@ Astra Downloader reporting a below-floor version, which
 - Where the metadata is hosted is part of the same decision. It has to be a place a compromised release account can't rewrite without the offline keys showing it.
 
 **What to do once those are decided:** `python-tuf`'s `ngclient.Updater` covers the client side (Apache 2.0 or MIT). It needs a pin in `requirements.txt`, an entry in the license inventory, the dependency audit, and PyInstaller bundling. The release side is a small signing script run at staging. The current sidecar check stays as the fallback until the first signed root ships.
+
+**Recommend (2026-12-31):** do AD-176 first and keep this item parked behind it. AD-176 checks the update's signature, product name and version before anything runs the file, and a SignPath-signed release needs a separate approval in SignPath, so a compromised GitHub account alone can no longer swap in its own EXE. That costs no offline root ceremony and no online timestamp key. It leaves two gaps that only this plan closes: a freeze (the feed stops offering updates), and trust in SignPath Foundation's certificate, which every project it signs shares. Revisit this once signed releases are routine. Fallback if signing never happens: this TUF plan as written.
 
 ## AD-139 | Drive the Windows shell integration in a real desktop session | split from AD-71
 
