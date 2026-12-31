@@ -1396,13 +1396,25 @@ class SettingsPageMixin:
         # Tools — v1.2.0 downloader-maintenance actions
         tools_card, tools_l = self._make_settings_group("Maintenance")
         tools_l.addWidget(make_label("Astra Downloader", "fieldLabel"))
+        self.cfg_check_app_updates = QCheckBox(tr("Check GitHub for new versions"))
+        self.cfg_check_app_updates.setChecked(
+            bool(self.config.get("CheckForAppUpdates", True))
+        )
+        self.cfg_check_app_updates.setToolTip(tr(
+            "Asks GitHub about 90 seconds after start and every six hours whether a "
+            "newer Astra Downloader is out. Turned off, Astra never asks unless you "
+            "choose Check for app updates."
+        ))
+        tools_l.addWidget(self.cfg_check_app_updates)
         self.cfg_autoupdate_app = QCheckBox(tr("Keep Astra Downloader up to date automatically"))
         self.cfg_autoupdate_app.setChecked(bool(self.config.get("AutoUpdateApp", True)))
         self.cfg_autoupdate_app.setToolTip(tr(
-            "Checks GitHub a minute after start and every six hours. A new "
-            "release installs over this one when no downloads are running, "
-            "and settings, history and the queue stay as they are."
+            "When the check finds a new release, it installs over this one while no "
+            "downloads are running. Settings, history and the queue stay as they are."
         ))
+        # Installing needs the check, so the install switch follows it.
+        self.cfg_autoupdate_app.setEnabled(self.cfg_check_app_updates.isChecked())
+        self.cfg_check_app_updates.toggled.connect(self.cfg_autoupdate_app.setEnabled)
         tools_l.addWidget(self.cfg_autoupdate_app)
         app_update_row = QHBoxLayout()
         app_update_row.setSpacing(8)

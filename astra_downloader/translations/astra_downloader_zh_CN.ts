@@ -4223,12 +4223,20 @@
       <translation>Astra Downloader</translation>
     </message>
     <message>
+      <source>Check GitHub for new versions</source>
+      <translation>Check GitHub for new versions</translation>
+    </message>
+    <message>
+      <source>Asks GitHub about 90 seconds after start and every six hours whether a newer Astra Downloader is out. Turned off, Astra never asks unless you choose Check for app updates.</source>
+      <translation>Asks GitHub about 90 seconds after start and every six hours whether a newer Astra Downloader is out. Turned off, Astra never asks unless you choose Check for app updates.</translation>
+    </message>
+    <message>
       <source>Keep Astra Downloader up to date automatically</source>
       <translation>Keep Astra Downloader up to date automatically</translation>
     </message>
     <message>
-      <source>Checks GitHub a minute after start and every six hours. A new release installs over this one when no downloads are running, and settings, history and the queue stay as they are.</source>
-      <translation>Checks GitHub a minute after start and every six hours. A new release installs over this one when no downloads are running, and settings, history and the queue stay as they are.</translation>
+      <source>When the check finds a new release, it installs over this one while no downloads are running. Settings, history and the queue stay as they are.</source>
+      <translation>When the check finds a new release, it installs over this one while no downloads are running. Settings, history and the queue stay as they are.</translation>
     </message>
     <message>
       <source>Check GitHub now and install a newer release if there is one.</source>

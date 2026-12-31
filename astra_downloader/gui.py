@@ -2016,14 +2016,14 @@ class MainWindowCore(
 
         # App updates from GitHub: a first check shortly after start, then a
         # steady interval. Only copies that can replace themselves schedule
-        # anything, so source runs and tests never reach the network here.
+        # anything, so source runs and tests never reach the network here,
+        # and CheckForAppUpdates off schedules nothing at all.
         self._app_update_busy = False
         self._app_update_offered = ""
         self.app_update_timer = QTimer(self)
         self.app_update_timer.setSingleShot(True)
         self.app_update_timer.timeout.connect(self._check_app_update_in_background)
-        if self._value('companion_self_update_supported'):
-            self.app_update_timer.start(int(self._value('APP_UPDATE_FIRST_CHECK_DELAY_SECONDS')) * 1000)
+        self._sync_app_update_schedule()
 
         # Self-maintenance: run every tool, replace one that is missing or
         # won't start, refresh old ones and put the browser connection back.
@@ -5971,6 +5971,7 @@ class MainWindowCore(
         ("cfg_verify_formats", "VerifyFormats", "check"),
         ("cfg_sponsorblock", "SponsorBlock", "check"),
         ("cfg_autoupdate", "AutoUpdateYtDlp", "check"),
+        ("cfg_check_app_updates", "CheckForAppUpdates", "check"),
         ("cfg_autoupdate_app", "AutoUpdateApp", "check"),
         ("cfg_open_pairing", "OpenExtensionPairing", "check"),
         ("cfg_closetotray", "CloseToTray", "check"),
@@ -6398,6 +6399,7 @@ class MainWindowCore(
                 "danger",
             )
             return False
+        self._sync_app_update_schedule()
         manager = self._subscription_manager()
         added, skipped = 0, 0
         added_subscription_ids = []
@@ -6544,6 +6546,8 @@ class MainWindowCore(
         except Exception as error:  # noqa: BLE001
             self._append_log(f"Could not undo settings import: {error}")
             restored = False
+        if restored:
+            self._sync_app_update_schedule()
         if not restored:
             self._show_settings_status(
                 "Could not restore the imported settings. The Undo snapshot is "
@@ -7541,9 +7545,23 @@ class MainWindowCore(
             "danger",
         )
 
+    def _app_update_checks_enabled(self):
+        return bool(self._value('companion_self_update_supported')) and bool(
+            self.config.get("CheckForAppUpdates", True)
+        )
+
     def _schedule_app_update_check(self, seconds):
-        if self._value('companion_self_update_supported'):
+        if self._app_update_checks_enabled():
             self.app_update_timer.start(int(seconds) * 1000)
+
+    def _sync_app_update_schedule(self):
+        """Start or stop the background app-update check to match Settings."""
+        if not self._app_update_checks_enabled():
+            self.app_update_timer.stop()
+        elif not self.app_update_timer.isActive() and not self._app_update_busy:
+            self._schedule_app_update_check(
+                int(self._value('APP_UPDATE_FIRST_CHECK_DELAY_SECONDS'))
+            )
 
     def _run_maintenance_in_background(self):
         """Check the tools and the browser connection off the GUI thread."""
@@ -7593,6 +7611,9 @@ class MainWindowCore(
 
     def _check_app_update_in_background(self, manual=False):
         """Ask GitHub whether a newer Astra Downloader is out."""
+        if not manual and not self.config.get("CheckForAppUpdates", True):
+            # A timer queued before the switch went off must not reach GitHub.
+            return
         if self._app_update_busy:
             return
         self._app_update_busy = True
@@ -8171,6 +8192,7 @@ class MainWindowCore(
                 else old_theme
             ),
             "AutoUpdateYtDlp": self.cfg_autoupdate.isChecked(),
+            "CheckForAppUpdates": self.cfg_check_app_updates.isChecked(),
             "AutoUpdateApp": self.cfg_autoupdate_app.isChecked(),
             "OpenExtensionPairing": self.cfg_open_pairing.isChecked(),
             "CloseToTray": self.cfg_closetotray.isChecked(),
@@ -8194,6 +8216,7 @@ class MainWindowCore(
 
         self._dependencies['reset_deno_runtime_cache']()
         self._start_readiness_probe()
+        self._sync_app_update_schedule()
 
         theme_changed = self.config.get("Theme", "system") != old_theme
         apply_theme = self._dependencies.get("apply_theme")

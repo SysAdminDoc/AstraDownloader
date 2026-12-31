@@ -350,8 +350,12 @@ DEFAULT_CONFIG = {
     # for itself, which is yt-dlp's own priority order.
     "JavaScriptRuntime": "auto",
     "AutoUpdateYtDlp": True,
-    # Install new Astra Downloader releases from GitHub when the queue is
-    # idle. Off still checks, and only offers the update.
+    # Ask GitHub about 90 seconds after start and every six hours whether a
+    # newer Astra Downloader is out. Off, the app never asks on its own;
+    # Check for app updates in Settings still works.
+    "CheckForAppUpdates": True,
+    # Install a release that check finds when the queue is idle. Off still
+    # checks (while CheckForAppUpdates is on), and only offers the update.
     "AutoUpdateApp": True,
     # Any browser extension or userscript manager on this PC may pair without
     # opening a pairing window first. Web pages can never pair either way.
@@ -3185,7 +3189,8 @@ def sanitize_config(raw):
         "WindowsFilenames",
         "KeepIntermediateFiles", "VerifyFormats",
         "PreferOriginalOverUpscaled",
-        "SponsorBlock", "AutoUpdateYtDlp", "AutoUpdateApp", "StartMinimized", "CloseToTray",
+        "SponsorBlock", "AutoUpdateYtDlp", "CheckForAppUpdates", "AutoUpdateApp",
+        "StartMinimized", "CloseToTray",
         "OpenExtensionPairing", "UseSystemProxy",
         "NotifyOnComplete", "NotifyOnFailure", "ClipboardLinkGrabber",
         "WindowMaximized",

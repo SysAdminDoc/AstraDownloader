@@ -12,6 +12,10 @@ repository's git log.
 
 ## Unreleased
 
+### Added
+
+- A new switch in Settings under Maintenance, **Check GitHub for new versions**, stops Astra from asking GitHub about its own updates. Until now, turning off automatic updates still left that check running every six hours. With it off, only **Check for app updates** asks, and the automatic install switch is greyed out.
+
 ### Security
 
 - Astra now asks for newer versions of the tools it manages: yt-dlp 2026.10.26, FFmpeg 9.0.3 (or an FFmpeg master build from 2026-11-07 or later), Deno 2.9.8 and QuickJS 0.19.0. Each of those carries fixes for published security problems. Pinning an older version is refused with the minimum named, a pin saved before this update that's now too old is dropped, and an older QuickJS is replaced the next time Astra checks it.

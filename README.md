@@ -35,7 +35,7 @@ Choose a Windows x64 package from the [v2.20.0 release](https://github.com/SysAd
 
 Run the downloaded EXE to install or update Astra. A small progress window verifies the new copy, replaces the existing per-user app and opens the updated version. Settings, queue, history, sign-ins and downloaded files stay in place. Running downloads are interrupted during an upgrade, and unfinished queue entries return paused. See the [installation guide](docs/USER_GUIDE.md#installation-and-portable-storage) for silent and portable use.
 
-Version 2.19.1 and newer also keep themselves current. Astra checks GitHub for a new release shortly after it starts and every six hours, then installs it over the running copy when no downloads are active. You can turn that off in Settings under Maintenance. On 2.19.0, install 2.19.1 by hand once: that version closes to update itself and doesn't come back.
+Version 2.19.1 and newer also keep themselves current. Astra checks GitHub for a new release shortly after it starts and every six hours, then installs it over the running copy when no downloads are active. Settings has two switches for this under Maintenance. Turn off **Check GitHub for new versions** and Astra never asks GitHub about its own updates unless you press **Check for app updates**. Turn off **Keep Astra Downloader up to date automatically** and it still checks, but only tells you a new version is ready. On 2.19.0, install 2.19.1 by hand once: that version closes to update itself and doesn't come back.
 
 The app downloads its managed yt-dlp and FFmpeg tools during first-run setup. YouTube may also need a JavaScript runtime. Internet access is required. Neither download includes an offline-ready tool bundle.
 

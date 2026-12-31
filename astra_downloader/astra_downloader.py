@@ -6679,6 +6679,9 @@ QCheckBox::indicator:focus { border-color: #ffb2a5; }
 QCheckBox::indicator:checked:focus { border-color: #170806; background: #ff7867; }
 QCheckBox:focus { color: #fff8f4; }
 QCheckBox:disabled { color: #687381; }
+/* Checked but disabled, the accent fill read as a live switch next to its
+   greyed label, so the fill takes the disabled text colour. */
+QCheckBox::indicator:checked:disabled { background: #687381; border-color: #687381; }
 
 QFrame[class="sidebar"] { background-color: #15191f; border-right: 1px solid #252c35; }
 QFrame[class="composer"] { background: transparent; border: none; }

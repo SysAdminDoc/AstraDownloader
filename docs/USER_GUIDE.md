@@ -104,7 +104,14 @@ Use `--install` for a silent installation without the progress window. It exits 
 .\AstraDownloader.exe --install
 ```
 
-Version 2.19.1 and newer update themselves. Astra checks GitHub for a new release a minute after it starts and again every six hours. When one is out and no downloads are running, it downloads the new executable, checks its SHA-256 against the release, starts it once to prove it runs and swaps it in. The app comes back the way it was running, and if anything fails the current version stays. **Check for app updates** in Settings under Maintenance does the same on demand. The checkbox above it turns automatic updates off.
+Version 2.19.1 and newer update themselves. Astra checks GitHub for a new release about 90 seconds after it starts and again every six hours. When one is out and no downloads are running, it downloads the new executable, checks its SHA-256 against the release, starts it once to prove it runs and swaps it in. The app comes back the way it was running, and if anything fails the current version stays. **Check for app updates** in Settings under Maintenance does the same on demand.
+
+Two switches above that button decide what happens on their own:
+
+- **Check GitHub for new versions** off: Astra never contacts GitHub about its own updates. Only the button does, and pressing it doesn't turn the schedule back on.
+- **Keep Astra Downloader up to date automatically** off: the check still runs, but a new release is only offered. Install it with the button. This switch is greyed out while the check is off.
+
+Neither switch covers the tools. yt-dlp has its own **Keep yt-dlp up to date automatically** switch, and the six-hour self-check in [Automatic repair](#automatic-repair) can still download a missing or broken tool. Pin a tool's version to hold it where it is.
 
 Starting at sign-in is an entry in your account's Run list, so Task Manager's Startup apps page can switch it off. Version 2.18.1 and older used a scheduled task. A newer build removes that task when Windows allows it. If an administrator created the task, remove it from an administrator prompt:
 

@@ -2649,9 +2649,12 @@ CATALOGS["de"].update({
 # App updates from GitHub and open extension pairing.
 CATALOGS["de"].update({
     "Astra Downloader": "Astra Downloader",
+    "Check GitHub for new versions": "Auf GitHub nach neuen Versionen suchen",
+    "Asks GitHub about 90 seconds after start and every six hours whether a newer Astra Downloader is out. Turned off, Astra never asks unless you choose Check for app updates.":
+        "Fragt GitHub etwa 90 Sekunden nach dem Start und danach alle sechs Stunden, ob es eine neuere Version von Astra Downloader gibt. Ausgeschaltet fragt Astra nur, wenn Sie „Nach App-Updates suchen“ wählen.",
     "Keep Astra Downloader up to date automatically": "Astra Downloader automatisch aktuell halten",
-    "Checks GitHub a minute after start and every six hours. A new release installs over this one when no downloads are running, and settings, history and the queue stay as they are.":
-        "Prüft GitHub eine Minute nach dem Start und danach alle sechs Stunden. Eine neue Version wird über diese installiert, wenn keine Downloads laufen. Einstellungen, Verlauf und Warteschlange bleiben unverändert.",
+    "When the check finds a new release, it installs over this one while no downloads are running. Settings, history and the queue stay as they are.":
+        "Findet die Prüfung eine neue Version, wird sie über diese installiert, sobald keine Downloads laufen. Einstellungen, Verlauf und Warteschlange bleiben unverändert.",
     "Check for app updates": "Nach App-Updates suchen",
     "Check GitHub now and install a newer release if there is one.":
         "GitHub jetzt prüfen und eine neuere Version installieren, falls es eine gibt.",

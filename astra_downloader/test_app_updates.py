@@ -356,5 +356,81 @@ class AppUpdateFlowTests(unittest.TestCase):
         self.assertFalse(emitted['manual'])
 
 
+class _FakeTimer:
+    """A single-shot QTimer stand-in that remembers what it was asked."""
+
+    def __init__(self):
+        self.interval_ms = None
+        self.starts = []
+
+    def start(self, ms):
+        self.interval_ms = int(ms)
+        self.starts.append(int(ms))
+
+    def stop(self):
+        self.interval_ms = None
+
+    def isActive(self):
+        return self.interval_ms is not None
+
+
+class AppUpdateCheckSwitchTests(unittest.TestCase):
+    """CheckForAppUpdates off means the app never asks GitHub on its own."""
+
+    UP_TO_DATE = {'ok': True, 'update_available': False, 'latest_version': '2.18.1'}
+
+    def _scheduling_window(self, *, check_enabled, fetch):
+        window = AppUpdateFlowTests._window(self, check=fetch)
+        window.config.data["CheckForAppUpdates"] = check_enabled
+        window._dependencies['APP_UPDATE_FIRST_CHECK_DELAY_SECONDS'] = lambda: 90
+        window.app_update_timer = _FakeTimer()
+        # The real signal delivers the result back to the window.
+        window.app_update_checked = types.SimpleNamespace(emit=window._on_app_update_checked)
+        gui = gui_module_for_tests()
+        for name in ('_app_update_checks_enabled', '_schedule_app_update_check',
+                     '_sync_app_update_schedule'):
+            setattr(window, name, types.MethodType(getattr(gui.MainWindowCore, name), window))
+        return window
+
+    @staticmethod
+    def _run_for(window, seconds):
+        """Fire the single-shot timer each time it comes due, as Qt would."""
+        elapsed = 0
+        while window.app_update_timer.isActive():
+            due = window.app_update_timer.interval_ms // 1000
+            if elapsed + due > seconds:
+                return
+            elapsed += due
+            window.app_update_timer.stop()
+            window._check_app_update_in_background()
+
+    def test_with_the_check_off_six_hours_pass_without_asking_github(self):
+        fetch = mock.Mock(return_value=dict(self.UP_TO_DATE))
+        window = self._scheduling_window(check_enabled=False, fetch=fetch)
+        with mock.patch.object(gui_module_for_tests().threading, 'Thread', _ImmediateThread):
+            window._sync_app_update_schedule()  # what start-up runs
+            self.assertFalse(window.app_update_timer.isActive())
+            self._run_for(window, 6 * 3600)
+            # A timer queued before the switch went off still fires once.
+            window._check_app_update_in_background()
+            fetch.assert_not_called()
+            # The button still asks, and asking doesn't restart the schedule.
+            window._check_app_update_in_background(manual=True)
+        fetch.assert_called_once_with()
+        self.assertFalse(window.app_update_timer.isActive())
+
+    def test_turning_the_check_back_on_schedules_the_next_one(self):
+        fetch = mock.Mock(return_value=dict(self.UP_TO_DATE))
+        window = self._scheduling_window(check_enabled=False, fetch=fetch)
+        with mock.patch.object(gui_module_for_tests().threading, 'Thread', _ImmediateThread):
+            window._sync_app_update_schedule()
+            window.config.data["CheckForAppUpdates"] = True
+            window._sync_app_update_schedule()  # what Save runs
+            self.assertEqual(window.app_update_timer.starts, [90_000])
+            self._run_for(window, 6 * 3600)
+        fetch.assert_called_once_with()
+        self.assertEqual(window.app_update_timer.starts, [90_000, 21_600_000])
+
+
 if __name__ == '__main__':
     unittest.main()
