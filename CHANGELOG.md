@@ -17,6 +17,7 @@ repository's git log.
 - A new switch in Settings under Maintenance, **Check GitHub for new versions**, stops Astra from asking GitHub about its own updates. Until now, turning off automatic updates still left that check running every six hours. With it off, only **Check for app updates** asks, and the automatic install switch is greyed out.
 - A fresh install opens on a short privacy page before anything is copied. It says what Astra contacts on its own and has two switches, one for the app update check and one for automatic yt-dlp updates. Closing the window there cancels setup.
 - Silent installs take `--no-update-check` and `--no-ytdlp-updates` after `--install`. Both are saved before Astra starts for the first time.
+- When a browser extension Astra hasn't seen before connects, a notification names it. Clicking it opens the Browser extension page, which now lists the extensions that paired this session under **Recently connected**, each with a **Remove** button.
 
 ### Changed
 

@@ -11,12 +11,6 @@ ID scheme: `AD-nn`, continue sequentially from the highest ID ever used, retired
 ### P1
 
 ### P2
-- [ ] P2 | AD-178 | Tell the user when a browser extension pairs on its own
-  Why: with **Let browser extensions connect without asking** on (the default), a new extension ID joins the native-host allowlist with only a `server.log` line, so an extension the user never meant to connect gets the session token unseen. The Remove action below writes the same allowlist the pairing route writes, and that save path still races (AD-167), so AD-167's lock and temp-file fixes come first.
-  Evidence: the pairing save path in `astra_downloader/astra_downloader.py` (the `open_pairing_enabled` branch ending in `write_persistent_log`); `astra_downloader/gui.py` `_refresh_extension_pairing` shows a status only while a pairing window is open; `_apply_native_chrome_ids` saves outside `_EXTENSION_ID_SAVE_LOCK`.
-  Touches: `astra_downloader/astra_downloader.py` (a pairing event from the save path, `write_native_host_launcher`), `astra_downloader/gui.py` (`show_tray_message`, a "Recently connected" list, `_apply_native_chrome_ids`), `astra_downloader/gui_extension_page.py`, `scripts/build-companion-translations.py`, `astra_downloader/test_open_pairing.py`, `astra_downloader/test_routes.py` (it counts `show_tray_message(` calls).
-  Acceptance: the first pairing of an ID not seen before shows one notification naming the browser and the ID. Clicking it opens the Browser extension page with that ID listed and a Remove action that drops it from the allowlist under `_EXTENSION_ID_SAVE_LOCK` and re-registers the host. A known ID pairing again shows nothing. A test runs Remove and a new pairing at the same moment and both end up applied in order.
-  Complexity: M
 - [ ] P2 | AD-179 | Say "already downloaded" when a pasted link is in History
   Why: History can already answer "have I got this?" through `/history?url=`, but the paste box never asks. Three other downloaders' users ask for this.
   Evidence: `astra_downloader/config.py` `lookup_history_url` (normalized URL key, subscription archive included), served by `astra_downloader/routes.py` `hist` and covered in `test_routes.py`. It matches failed entries too, so a hit alone doesn't mean the file exists. One reviewer run measured about 16 ms of process time over 5,000 entries. NeoDLP #17, ytDownloader #713, ytdlnis #1546.

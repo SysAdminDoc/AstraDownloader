@@ -6255,6 +6255,82 @@ def save_chrome_extension_ids(config, ids, shown=None):
     return saved, stored
 
 
+class ExtensionConnections:
+    """Extensions that joined the allowlist this session, newest last.
+
+    With open pairing on, a new extension ID joins the native-host allowlist
+    and can collect the token with nothing on screen. The pairing route
+    records each new ID here; the window polls ``since`` and names it in a
+    notification and on the Browser extension page.
+    """
+
+    MAX_RECENT = 10
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._events = []
+        self._generation = 0
+
+    def record(self, browser, extension_id, now=None):
+        with self._lock:
+            self._generation += 1
+            self._events = [
+                event for event in self._events if event["id"] != extension_id
+            ][-(self.MAX_RECENT - 1):]
+            self._events.append({
+                "browser": browser,
+                "id": extension_id,
+                "at": time.time() if now is None else now,
+                "generation": self._generation,
+            })
+
+    def forget(self, extension_id):
+        with self._lock:
+            self._events = [event for event in self._events if event["id"] != extension_id]
+
+    def since(self, generation):
+        """``(current_generation, events recorded after generation)``."""
+        with self._lock:
+            return self._generation, [
+                dict(event) for event in self._events if event["generation"] > generation
+            ]
+
+    def recent(self):
+        with self._lock:
+            return [dict(event) for event in reversed(self._events)]
+
+
+EXTENSION_CONNECTIONS = ExtensionConnections()
+
+
+def remove_browser_extension(config, browser, extension_id, refresh=None):
+    """Drop one extension ID from the allowlist and re-register the host.
+
+    Shares the pairing route's lock, so a removal and a pairing at the same
+    moment both land. An extension that already collected the token keeps it
+    until the token is regenerated, and open pairing lets it pair again.
+    """
+    browser = "firefox" if browser == "firefox" else "chrome"
+    key = "NativeFirefoxExtensionIds" if browser == "firefox" else "NativeChromeExtensionIds"
+    extension_id = str(extension_id or "").strip()
+    with _EXTENSION_ID_SAVE_LOCK:
+        current = parse_native_extension_ids(config.get(key, ""), browser=browser)
+        if extension_id not in current:
+            EXTENSION_CONNECTIONS.forget(extension_id)
+            return {"ok": True, "removed": False, "id": extension_id}
+        stored = [value for value in current if value != extension_id]
+        update = getattr(config, "update", None)
+        if not (callable(update) and update({key: ", ".join(stored)})):
+            return {"ok": False, "removed": False, "code": "save-failed", "id": extension_id}
+    EXTENSION_CONNECTIONS.forget(extension_id)
+    refresh_fn = refresh_native_messaging_registration if refresh is None else refresh
+    registered = bool(refresh_fn(config) if refresh is None else refresh_fn())
+    write_persistent_log(
+        f"Removed browser extension {extension_id} ({browser}; native-host={'yes' if registered else 'no'})"
+    )
+    return {"ok": True, "removed": True, "id": extension_id, "nativeHostRegistered": registered}
+
+
 def pair_browser_extension(config, origin, requested_id="", refresh=None, window=None):
     """Persist a loopback extension identity and refresh native-host registration.
 
@@ -6337,6 +6413,9 @@ def pair_browser_extension(config, origin, requested_id="", refresh=None, window
                 if consumed is not None:
                     consumed.fail()
                 return {"ok": False, "paired": False, "code": "save-failed"}
+            # Inside the lock, so a removal racing this pairing can't forget
+            # the event before it's recorded.
+            EXTENSION_CONNECTIONS.record(browser, extension_id)
 
     refresh_fn = refresh_native_messaging_registration if refresh is None else refresh
     registered = bool(refresh_fn(config) if refresh is None else refresh_fn())
@@ -7432,6 +7511,8 @@ class DownloadManager(DownloadManagerCore):
                 'normalize_output_dir': lambda *args, **kwargs: normalize_output_dir(*args, **kwargs),
                 'parse_native_extension_ids': lambda *args, **kwargs: parse_native_extension_ids(*args, **kwargs),
                 'save_chrome_extension_ids': lambda *args, **kwargs: save_chrome_extension_ids(*args, **kwargs),
+                'extension_connections': lambda: EXTENSION_CONNECTIONS,
+                'remove_browser_extension': lambda *args, **kwargs: remove_browser_extension(*args, **kwargs),
                 'refresh_native_messaging_registration': lambda: refresh_native_messaging_registration(),
                 'userscript_pairing': lambda: USERSCRIPT_PAIRING,
                 'extension_pairing': lambda: EXTENSION_PAIRING,
@@ -8303,6 +8384,8 @@ class MainWindow(MainWindowCore):
                 'normalize_output_dir': lambda *args, **kwargs: normalize_output_dir(*args, **kwargs),
                 'parse_native_extension_ids': lambda *args, **kwargs: parse_native_extension_ids(*args, **kwargs),
                 'save_chrome_extension_ids': lambda *args, **kwargs: save_chrome_extension_ids(*args, **kwargs),
+                'extension_connections': lambda: EXTENSION_CONNECTIONS,
+                'remove_browser_extension': lambda *args, **kwargs: remove_browser_extension(*args, **kwargs),
                 'refresh_native_messaging_registration': lambda: refresh_native_messaging_registration(),
                 'userscript_pairing': lambda: USERSCRIPT_PAIRING,
                 'extension_pairing': lambda: EXTENSION_PAIRING,

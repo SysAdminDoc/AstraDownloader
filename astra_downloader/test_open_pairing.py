@@ -7,6 +7,8 @@ These pin the open default, what it still refuses, and the two request
 details older Astra Deck builds got refused for.
 """
 
+import threading
+import time
 import unittest
 from unittest import mock
 
@@ -110,6 +112,62 @@ class OpenPairingTests(unittest.TestCase):
         self.assertEqual(
             ad.parse_native_extension_ids(config.get("NativeChromeExtensionIds"), browser="chrome"),
             [first, paired],
+        )
+
+    def test_only_a_new_id_is_announced_and_remove_drops_it(self):
+        connections = ad.ExtensionConnections()
+        config = FakeConfig({"NativeChromeExtensionIds": chrome_id(1)})
+        refresh = mock.Mock(return_value=True)
+        with mock.patch.object(ad, "EXTENSION_CONNECTIONS", connections):
+            self.assertTrue(self.pair(config, chrome_id(1))["alreadyPaired"])
+            self.assertEqual(connections.since(0), (0, []))
+            self.pair(config, chrome_id(2))
+            generation, events = connections.since(0)
+            self.assertEqual([(e["browser"], e["id"]) for e in events], [("chrome", chrome_id(2))])
+            self.pair(config, chrome_id(2))
+            self.assertEqual(connections.since(generation), (generation, []))
+
+            result = ad.remove_browser_extension(config, "chrome", chrome_id(2), refresh=refresh)
+        self.assertEqual((result["ok"], result["removed"]), (True, True))
+        refresh.assert_called_once_with()
+        self.assertEqual(
+            ad.parse_native_extension_ids(config.get("NativeChromeExtensionIds"), browser="chrome"),
+            [chrome_id(1)],
+        )
+        self.assertEqual(connections.recent(), [])
+
+    def test_a_removal_and_a_pairing_at_the_same_moment_both_land(self):
+        class SlowConfig(FakeConfig):
+            # Widens the gap between each caller's read and its write.
+            def update(self, values):
+                time.sleep(0.05)
+                self.data.update(values)
+                return True
+
+        old, new = chrome_id(1), chrome_id(2)
+        config = SlowConfig({"NativeChromeExtensionIds": old})
+        start = threading.Barrier(2)
+        results = {}
+
+        def pair():
+            start.wait()
+            results["pair"] = self.pair(config, new)
+
+        def remove():
+            start.wait()
+            results["remove"] = ad.remove_browser_extension(
+                config, "chrome", old, refresh=mock.Mock(return_value=True))
+
+        with mock.patch.object(ad, "EXTENSION_CONNECTIONS", ad.ExtensionConnections()):
+            threads = [threading.Thread(target=pair), threading.Thread(target=remove)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join(10)
+        self.assertTrue(results["pair"]["ok"] and results["remove"]["removed"])
+        self.assertEqual(
+            ad.parse_native_extension_ids(config.get("NativeChromeExtensionIds"), browser="chrome"),
+            [new],
         )
 
     def test_the_userscript_pairs_without_the_window(self):

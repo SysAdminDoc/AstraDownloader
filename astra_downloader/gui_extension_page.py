@@ -12,6 +12,35 @@ except ImportError:  # Flat source-path compatibility.
 
 
 class ExtensionPageMixin:
+    def _render_recent_extensions(self):
+        """List this session's new extension IDs, each with a Remove button."""
+        rows = getattr(self, "extension_recent_rows", None)
+        if rows is None:
+            return
+        while rows.count():
+            widget = rows.takeAt(0).widget()
+            if widget is not None:
+                widget.deleteLater()
+        events = self._dependencies["extension_connections"]().recent()
+        for event in events:
+            row = QWidget()
+            line = QHBoxLayout(row)
+            line.setContentsMargins(0, 0, 0, 0)
+            line.setSpacing(10)
+            browser = tr("Firefox") if event["browser"] == "firefox" else tr("Chrome or Edge")
+            label = make_label(f"{browser} \u00b7 {event['id']}", "secondary", word_wrap=True)
+            label.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+            line.addWidget(label, 1)
+            remove = self._make_tool_button("Remove", "ghost")
+            remove.setAccessibleName(tr_format("Remove extension {id}", id=event["id"]))
+            remove.clicked.connect(
+                lambda _checked=False, browser=event["browser"], extension_id=event["id"]:
+                self._remove_recent_extension(browser, extension_id)
+            )
+            line.addWidget(remove, 0, Qt.AlignmentFlag.AlignTop)
+            rows.addWidget(row)
+        self.extension_recent_box.setVisible(bool(events))
+
     def _build_extension(self):
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -95,6 +124,22 @@ class ExtensionPageMixin:
             "Downloading by pasting a link never needs this server.",
             "fieldHint", word_wrap=True,
         ))
+        # Filled by _render_recent_extensions; hidden until one connects.
+        self.extension_recent_box = QWidget()
+        recent = QVBoxLayout(self.extension_recent_box)
+        recent.setContentsMargins(0, 0, 0, 0)
+        recent.setSpacing(8)
+        recent.addWidget(make_label("Recently connected", "fieldLabel"))
+        recent.addWidget(make_label(
+            "Extensions that paired since Astra Downloader started. "
+            "Remove any you don't recognize.",
+            "fieldHint", word_wrap=True,
+        ))
+        self.extension_recent_rows = QVBoxLayout()
+        self.extension_recent_rows.setSpacing(6)
+        recent.addLayout(self.extension_recent_rows)
+        self.extension_recent_box.hide()
+        layout.addWidget(self.extension_recent_box)
         layout.addWidget(make_divider())
 
         details_header = QHBoxLayout()

@@ -1023,6 +1023,10 @@
       <translation>Warten auf das Userscript, noch {time}. Drücken Sie jetzt auf YouTube einen Download-Button.</translation>
     </message>
     <message>
+      <source>Could not remove that extension. Check disk permissions and retry.</source>
+      <translation>Die Erweiterung konnte nicht entfernt werden. Prüfen Sie die Schreibrechte und versuchen Sie es erneut.</translation>
+    </message>
+    <message>
       <source>That is not a Chrome extension ID. Copy the 32-letter ID shown on chrome://extensions.</source>
       <translation>Das ist keine Chrome-Erweiterungs-ID. Die 32-Buchstaben-ID von chrome://extensions kopieren.</translation>
     </message>
@@ -1707,6 +1711,18 @@
       <translation>Erweiterung {id} ist gekoppelt. Wenn chrome://extensions für Astra Deck eine andere ID zeigt, entfernen Sie diese hier und wählen Sie „Registrieren“.</translation>
     </message>
     <message>
+      <source>Firefox</source>
+      <translation>Firefox</translation>
+    </message>
+    <message>
+      <source>Chrome or Edge</source>
+      <translation>Chrome oder Edge</translation>
+    </message>
+    <message>
+      <source>Removed extension {id}. If it already connected, regenerate the token in Settings to cut it off. While extensions may connect without asking, it can pair again.</source>
+      <translation>Erweiterung {id} entfernt. Falls sie schon verbunden war, erzeugen Sie das Token in den Einstellungen neu, um sie auszusperren. Solange sich Erweiterungen ohne Nachfrage verbinden dürfen, kann sie sich erneut koppeln.</translation>
+    </message>
+    <message>
       <source>Saved. This portable copy registers no browser hosts. Pair from an installed copy.</source>
       <translation>Gespeichert. Diese portable Kopie registriert keine Browser-Hosts. Koppeln Sie über eine installierte Kopie.</translation>
     </message>
@@ -2141,6 +2157,14 @@
     <message>
       <source>Two minutes passed without a request from an extension. Choose Allow extension pairing and try again.</source>
       <translation>Zwei Minuten sind ohne Anfrage einer Erweiterung vergangen. Wählen Sie „Erweiterungskopplung erlauben“ und versuchen Sie es erneut.</translation>
+    </message>
+    <message>
+      <source>Browser extension connected</source>
+      <translation>Browsererweiterung verbunden</translation>
+    </message>
+    <message>
+      <source>{browser} extension {id} can now send downloads. Click to review it on the Browser extension page.</source>
+      <translation>Die {browser}-Erweiterung {id} kann jetzt Downloads senden. Klicken Sie, um sie auf der Seite Browsererweiterung zu prüfen.</translation>
     </message>
     <message>
       <source>Chrome and Edge pairing cleared.</source>
@@ -3327,6 +3351,14 @@
       <translation>Downloads über eingefügte Links benötigen diesen Server nicht.</translation>
     </message>
     <message>
+      <source>Recently connected</source>
+      <translation>Kürzlich verbunden</translation>
+    </message>
+    <message>
+      <source>Extensions that paired since Astra Downloader started. Remove any you don't recognize.</source>
+      <translation>Erweiterungen, die sich seit dem Start von Astra Downloader gekoppelt haben. Entfernen Sie alle, die Sie nicht kennen.</translation>
+    </message>
+    <message>
       <source>Connection details and activity</source>
       <translation>Verbindungsdetails und Aktivität</translation>
     </message>
@@ -3369,6 +3401,10 @@
     <message>
       <source>Recent local companion events. Use Clear to remove visible entries.</source>
       <translation>Aktuelle lokale Companion-Ereignisse. Mit „Leeren“ sichtbare Einträge entfernen.</translation>
+    </message>
+    <message>
+      <source>Remove extension {id}</source>
+      <translation>Erweiterung {id} entfernen</translation>
     </message>
     <message>
       <source>. yt-dlp reports about 300 videos/hour signed out and 2,000/hour signed in, and recommends 5 to 10 seconds between downloads. &lt;a href="https://github.com/yt-dlp/yt-dlp/wiki/Extractors#common-youtube-errors"&gt;Source&lt;/a&gt;.</source>

@@ -596,6 +596,30 @@ CATALOGS = {
             "Jetzt prüfen",
         "Remove":
             "Entfernen",
+        "Recently connected":
+            "Kürzlich verbunden",
+        "Extensions that paired since Astra Downloader started. Remove any you don't recognize.":
+            "Erweiterungen, die sich seit dem Start von Astra Downloader gekoppelt haben. "
+            "Entfernen Sie alle, die Sie nicht kennen.",
+        "Remove extension {id}":
+            "Erweiterung {id} entfernen",
+        "Firefox":
+            "Firefox",
+        "Chrome or Edge":
+            "Chrome oder Edge",
+        "Browser extension connected":
+            "Browsererweiterung verbunden",
+        "{browser} extension {id} can now send downloads. Click to review it on the Browser extension page.":
+            "Die {browser}-Erweiterung {id} kann jetzt Downloads senden. Klicken Sie, um sie auf "
+            "der Seite Browsererweiterung zu prüfen.",
+        "Removed extension {id}. If it already connected, regenerate the token in Settings to cut it off. "
+        "While extensions may connect without asking, it can pair again.":
+            "Erweiterung {id} entfernt. Falls sie schon verbunden war, erzeugen Sie das Token in den "
+            "Einstellungen neu, um sie auszusperren. Solange sich Erweiterungen ohne Nachfrage verbinden "
+            "dürfen, kann sie sich erneut koppeln.",
+        "Could not remove that extension. Check disk permissions and retry.":
+            "Die Erweiterung konnte nicht entfernt werden. Prüfen Sie die Schreibrechte und versuchen "
+            "Sie es erneut.",
         "Sign-ins":
             "Anmeldungen",
         "Add a site sign-in":

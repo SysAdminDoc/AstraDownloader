@@ -1023,6 +1023,10 @@
       <translation>Waiting for the userscript, {time} left. Press a download button on YouTube now.</translation>
     </message>
     <message>
+      <source>Could not remove that extension. Check disk permissions and retry.</source>
+      <translation>Could not remove that extension. Check disk permissions and retry.</translation>
+    </message>
+    <message>
       <source>That is not a Chrome extension ID. Copy the 32-letter ID shown on chrome://extensions.</source>
       <translation>That is not a Chrome extension ID. Copy the 32-letter ID shown on chrome://extensions.</translation>
     </message>
@@ -1707,6 +1711,18 @@
       <translation>Paired extension {id}. If that isn't the ID chrome://extensions shows for Astra Deck, remove it here and choose Register.</translation>
     </message>
     <message>
+      <source>Firefox</source>
+      <translation>Firefox</translation>
+    </message>
+    <message>
+      <source>Chrome or Edge</source>
+      <translation>Chrome or Edge</translation>
+    </message>
+    <message>
+      <source>Removed extension {id}. If it already connected, regenerate the token in Settings to cut it off. While extensions may connect without asking, it can pair again.</source>
+      <translation>Removed extension {id}. If it already connected, regenerate the token in Settings to cut it off. While extensions may connect without asking, it can pair again.</translation>
+    </message>
+    <message>
       <source>Saved. This portable copy registers no browser hosts. Pair from an installed copy.</source>
       <translation>Saved. This portable copy registers no browser hosts. Pair from an installed copy.</translation>
     </message>
@@ -2141,6 +2157,14 @@
     <message>
       <source>Two minutes passed without a request from an extension. Choose Allow extension pairing and try again.</source>
       <translation>Two minutes passed without a request from an extension. Choose Allow extension pairing and try again.</translation>
+    </message>
+    <message>
+      <source>Browser extension connected</source>
+      <translation>Browser extension connected</translation>
+    </message>
+    <message>
+      <source>{browser} extension {id} can now send downloads. Click to review it on the Browser extension page.</source>
+      <translation>{browser} extension {id} can now send downloads. Click to review it on the Browser extension page.</translation>
     </message>
     <message>
       <source>Chrome and Edge pairing cleared.</source>
@@ -3327,6 +3351,14 @@
       <translation>Downloading by pasting a link never needs this server.</translation>
     </message>
     <message>
+      <source>Recently connected</source>
+      <translation>Recently connected</translation>
+    </message>
+    <message>
+      <source>Extensions that paired since Astra Downloader started. Remove any you don't recognize.</source>
+      <translation>Extensions that paired since Astra Downloader started. Remove any you don't recognize.</translation>
+    </message>
+    <message>
       <source>Connection details and activity</source>
       <translation>Connection details and activity</translation>
     </message>
@@ -3369,6 +3401,10 @@
     <message>
       <source>Recent local companion events. Use Clear to remove visible entries.</source>
       <translation>Recent local companion events. Use Clear to remove visible entries.</translation>
+    </message>
+    <message>
+      <source>Remove extension {id}</source>
+      <translation>Remove extension {id}</translation>
     </message>
     <message>
       <source>. yt-dlp reports about 300 videos/hour signed out and 2,000/hour signed in, and recommends 5 to 10 seconds between downloads. &lt;a href="https://github.com/yt-dlp/yt-dlp/wiki/Extractors#common-youtube-errors"&gt;Source&lt;/a&gt;.</source>

@@ -5106,6 +5106,35 @@ class SettingsNavigationTests(unittest.TestCase):
         window._reload_settings_form()
         self.assertFalse(any(box.isChecked() for box in window.cfg_sb_categories.values()))
 
+    def test_a_new_extension_is_named_once_and_its_page_entry_removes_it(self):
+        _get_qapp_or_skip(self)
+        connections = ad.ExtensionConnections()
+        for patcher in (mock.patch.object(ad, "EXTENSION_CONNECTIONS", connections),
+                        mock.patch.object(ad, "refresh_native_messaging_registration",
+                                          return_value=True)):
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        extension_id = "a" * 32
+        config = FakeConfig({"NativeChromeExtensionIds": extension_id})
+        window = self._window(config)
+        shown = []
+        window.tray.showMessage = lambda *args: shown.append(args)
+
+        connections.record("chrome", extension_id)
+        window._update_ui()
+        window._notify_new_extension_connections()
+        self.assertEqual(len(shown), 1)
+        self.assertIn(extension_id, shown[0][1])
+        self.assertTrue(window._notification_clicked())
+        self.assertEqual(window.tabs.currentIndex(), window._page_names.index("Browser extension"))
+        self.assertFalse(window.extension_recent_box.isHidden())
+        remove = window.extension_recent_box.findChildren(ad.QPushButton)
+        self.assertEqual(len(remove), 1)
+        remove[0].click()
+        self.assertEqual(config.get("NativeChromeExtensionIds"), "")
+        self.assertTrue(window.extension_recent_box.isHidden())
+        self.assertIn(extension_id, window.native_pairing_status.text())
+
     def test_restore_defaults_reports_changes_and_refreshes_the_form(self):
         class MutableConfig(FakeConfig):
             def __init__(self, data=None):

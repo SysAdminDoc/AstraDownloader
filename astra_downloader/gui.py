@@ -942,6 +942,8 @@ _REQUIRED_MAIN_WINDOW_DEPENDENCIES = frozenset({
     'normalize_output_dir',
     'parse_native_extension_ids',
     'save_chrome_extension_ids',
+    'extension_connections',
+    'remove_browser_extension',
     'refresh_native_messaging_registration',
     'userscript_pairing',
     'extension_pairing',
@@ -5751,6 +5753,7 @@ class MainWindowCore(
                 self.stat_uptime.setText(f"{elapsed:.0f}s")
         else:
             self.stat_uptime.setText(tr("Off"))
+        self._notify_new_extension_connections()
 
         # Downloads tab
         downloads = self.dl_manager.snapshot()
@@ -7023,6 +7026,9 @@ class MainWindowCore(
         download_id = getattr(self, '_last_notified_download_id', '')
         kind = getattr(self, '_last_notification_kind', '')
         self._show_from_tray()
+        if kind == 'extension':
+            self._nav_click("Browser extension")
+            return True
         if kind == 'failure' and download_id:
             return self._focus_download_card(download_id)
         if target:
@@ -8778,6 +8784,64 @@ class MainWindowCore(
                 "Choose Allow extension pairing and try again.",
                 "error",
             )
+
+    def _notify_new_extension_connections(self):
+        """Name each extension that joined the allowlist, once.
+
+        With open pairing on, a new ID could collect the token with only a
+        log line to show for it. Polled from the UI tick, since the pairing
+        route runs on the server's thread.
+        """
+        seen = getattr(self, "_extension_connections_seen", 0)
+        generation, fresh = self._dependencies["extension_connections"]().since(seen)
+        if generation == seen:
+            return
+        self._extension_connections_seen = generation
+        self._render_recent_extensions()
+        for event in fresh:
+            browser = tr("Firefox") if event["browser"] == "firefox" else tr("Chrome or Edge")
+            self._append_log(f"Browser extension {event['id']} connected ({event['browser']}).")
+            try:
+                show_tray_message(
+                    self,
+                    tr("Browser extension connected"),
+                    tr_format(
+                        "{browser} extension {id} can now send downloads. Click to review "
+                        "it on the Browser extension page.",
+                        browser=browser, id=event["id"],
+                    ),
+                    QSystemTrayIcon.MessageIcon.Information,
+                    8000,
+                )
+                self._last_notified_file = ""
+                self._last_notified_download_id = ""
+                self._last_notification_kind = "extension"
+            except Exception:
+                # reason: tray notifications are best-effort polish; the page lists it either way
+                pass
+
+    def _remove_recent_extension(self, browser, extension_id):
+        result = self._dependencies["remove_browser_extension"](
+            self.config, browser, extension_id,
+            refresh=self._dependencies["refresh_native_messaging_registration"],
+        )
+        if result.get("ok"):
+            if browser != "firefox":
+                self._show_native_chrome_ids(self.config.get("NativeChromeExtensionIds", ""))
+            self._show_native_pairing_status(tr_format(
+                "Removed extension {id}. If it already connected, regenerate the token in "
+                "Settings to cut it off. While extensions may connect without asking, it can "
+                "pair again.",
+                id=extension_id,
+            ), "neutral")
+            self._append_log(f"Removed browser extension {extension_id}.")
+        else:
+            self._show_native_pairing_status(
+                "Could not remove that extension. Check disk permissions and retry.",
+                "error",
+            )
+        self._render_recent_extensions()
+        return bool(result.get("ok"))
 
     def _show_native_chrome_ids(self, text):
         """Fill the ID field and remember what it showed, for Register's save."""
