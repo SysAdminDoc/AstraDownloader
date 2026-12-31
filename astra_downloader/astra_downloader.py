@@ -5426,6 +5426,30 @@ def install_managed_application(progress=None):
     return result
 
 
+# The two automatic GitHub calls an install can switch off before the app
+# first starts: the install window's privacy page for a fresh install, these
+# flags for `--install`. Each names the setting it turns off.
+INSTALL_PRIVACY_FLAGS = {
+    '--no-update-check': 'CheckForAppUpdates',
+    '--no-ytdlp-updates': 'AutoUpdateYtDlp',
+}
+
+
+def install_privacy_choices_from_args(args):
+    """The settings a silent install's flags turn off, and only those."""
+    given = {str(arg).strip().lower() for arg in args}
+    return {key: False for flag, key in INSTALL_PRIVACY_FLAGS.items() if flag in given}
+
+
+def apply_install_privacy_choices(choices):
+    """Write install-time privacy switches into the installed copy's settings."""
+    allowed = set(INSTALL_PRIVACY_FLAGS.values())
+    values = {key: bool(value) for key, value in dict(choices or {}).items() if key in allowed}
+    if not values:
+        return True
+    return bool(Config().update(values))
+
+
 def managed_install_startup_exit_code(argv=None):
     """Downloaded one-file releases finish setup before normal instance routing."""
     args = list(sys.argv[1:] if argv is None else argv)
@@ -5442,14 +5466,17 @@ def managed_install_startup_exit_code(argv=None):
                 from .setup_dialog import run_setup_dialog
             except ImportError:
                 from setup_dialog import run_setup_dialog
+            fresh_install = not install_target_exe().exists()
             result = run_setup_dialog(
                 install_managed_application,
-                title='Updating Astra Downloader' if install_target_exe().exists() else 'Installing Astra Downloader',
+                title='Installing Astra Downloader' if fresh_install else 'Updating Astra Downloader',
                 version=APP_VERSION,
                 icon_path=ICON_PATH if ICON_PATH.exists() else (
                     Path(getattr(sys, '_MEIPASS', Path(__file__).resolve().parents[1]))
                     / 'AstraDownloader.ico'
                 ),
+                ask_privacy=fresh_install,
+                on_privacy_choices=apply_install_privacy_choices,
             )
         _launch_managed_executable(result.target, args)
         return 0
@@ -9246,6 +9273,11 @@ def companion_install_exit_code(argv=None):
         return 2
     try:
         result = install_managed_application()
+        # Saved before any relaunch, so a switched-off check never runs once.
+        if not apply_install_privacy_choices(install_privacy_choices_from_args(args)):
+            raise RuntimeError(
+                "the update switches given on the command line couldn't be saved"
+            )
         if result.stopped:
             _launch_managed_executable(result.target, ['--background'])
     except Exception as error:  # noqa: BLE001 - a CLI path must return a code

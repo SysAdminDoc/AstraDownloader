@@ -2643,6 +2643,12 @@ CATALOGS["de"].update({
     "Updating shortcuts and browser connections...": "Verknüpfungen und Browser-Verbindungen werden aktualisiert...",
     "Verifying the new app...": "Neue Anwendung wird überprüft...",
     "Version {version}": "Version {version}",
+    "Astra Downloader doesn't collect telemetry or give your PC an ID. Apart from the sites you download from, it contacts GitHub for these two on its own. You can change both later in Settings under Maintenance.":
+        "Astra Downloader sammelt keine Telemetrie und vergibt keine Kennung für Ihren PC. Abgesehen von den Seiten, von denen Sie herunterladen, kontaktiert es GitHub von sich aus nur für diese beiden Punkte. Sie können beide später unter Einstellungen > Wartung ändern.",
+    "Setup also downloads yt-dlp, FFmpeg and, when YouTube needs one, a JavaScript runtime from GitHub. FFmpeg is replaced when it's a month old unless you pin its version.":
+        "Die Installation lädt außerdem yt-dlp, FFmpeg und, falls YouTube eine braucht, eine JavaScript-Laufzeit von GitHub. FFmpeg wird nach einem Monat ersetzt, sofern Sie die Version nicht festlegen.",
+    "Read the privacy statement": "Datenschutzerklärung lesen",
+    "Install": "Installieren",
 })
 
 

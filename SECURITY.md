@@ -76,6 +76,10 @@ These are known and accepted properties, not vulnerabilities:
   from the same release before running it. This checks bytes, not publisher
   identity. An unknown-publisher warning isn't proof of compromise, but a
   security warning should still be investigated. See the README for the command.
+  Signing through SignPath Foundation is being set up. Signed releases will be
+  built only by the hand-started release workflow in this repository and
+  approved by hand per release. The README's code signing policy has the
+  details. Until then, the SHA-256 sidecar is the only check.
 - **No external downloader is offered, and none can be requested.** aria2c,
   curl and the rest are refused at the process boundary along with `--exec`,
   `--exec-before-download` and the `--netrc` family. This is deliberate:

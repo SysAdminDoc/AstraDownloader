@@ -984,6 +984,31 @@ class PortableModeTests(unittest.TestCase):
         integrations.assert_called_once_with(str(target), [], force=True)
         launch.assert_not_called()
 
+    def test_silent_install_flags_turn_the_automatic_calls_off_before_relaunch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            target = Path(tmp) / "AstraDownloader.exe"
+            target.write_bytes(b"installed")
+            result = ad.InstallResult(target, changed=True, stopped=True)
+            events = []
+            with mock.patch.object(ad, "PORTABLE_MODE", False), \
+                 mock.patch.object(ad, "is_frozen_app", return_value=True), \
+                 mock.patch.object(ad, "is_onedir_build", return_value=False), \
+                 mock.patch.object(ad, "install_managed_application", return_value=result), \
+                 mock.patch.object(ad, "Config") as config_class, \
+                 mock.patch.object(ad, "write_persistent_log"), \
+                 mock.patch.object(ad, "_launch_managed_executable",
+                                   side_effect=lambda *_args: events.append("relaunched")), \
+                 mock.patch.object(ad, "write_cli_output"):
+                config_class.return_value.update.side_effect = (
+                    lambda values: events.append(("saved", values)) or True
+                )
+                self.assertEqual(ad.companion_install_exit_code(
+                    ["--install", "--no-update-check", "--no-ytdlp-updates"]), 0)
+        self.assertEqual(events, [
+            ("saved", {"CheckForAppUpdates": False, "AutoUpdateYtDlp": False}),
+            "relaunched",
+        ])
+
     def test_main_silent_install_only_relaunches_when_an_old_process_was_stopped(self):
         for stopped in (False, True):
             with self.subTest(stopped=stopped), tempfile.TemporaryDirectory() as tmp:

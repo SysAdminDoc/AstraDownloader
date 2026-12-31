@@ -92,6 +92,50 @@ def test_runner_returns_value_and_raises_after_error_close(qapp):
         timer.stop()
 
 
+def test_privacy_page_waits_for_install_and_reports_the_switches(qtbot):
+    started = threading.Event()
+
+    def operation(progress):
+        started.set()
+        return "installed"
+
+    dialog = SetupDialog(operation, title="Installing Astra Downloader",
+                         version=APP_VERSION, ask_privacy=True)
+    qtbot.addWidget(dialog)
+    dialog.show()
+    qtbot.wait(100)
+    assert not started.is_set(), "nothing may run before Install is pressed"
+    assert dialog.privacy_panel.isVisible()
+    assert not dialog.progress.isVisible()
+    dialog.check_app_updates.setChecked(False)
+    dialog.install_button.click()
+    qtbot.waitUntil(lambda: dialog._complete)
+    assert started.is_set()
+    assert dialog.privacy_choices == {"CheckForAppUpdates": False, "AutoUpdateYtDlp": True}
+    assert dialog.operation_result == "installed"
+
+
+def test_closing_the_privacy_page_cancels_before_anything_runs(qapp):
+    ran, saved = [], []
+
+    def close_privacy_page():
+        dialog = QApplication.activeModalWidget()
+        if isinstance(dialog, SetupDialog) and dialog.privacy_panel.isVisible():
+            dialog.close()
+
+    timer = QTimer()
+    timer.timeout.connect(close_privacy_page)
+    timer.start(5)
+    try:
+        with pytest.raises(RuntimeError, match="cancelled before anything was installed"):
+            run_setup_dialog(lambda progress: ran.append(True),
+                             title="Installing Astra Downloader", version=APP_VERSION,
+                             ask_privacy=True, on_privacy_choices=saved.append)
+    finally:
+        timer.stop()
+    assert ran == [] and saved == []
+
+
 def test_runner_refuses_ui_creation_from_background_thread(qapp):
     failures = []
 

@@ -24,7 +24,17 @@ npm run release:stage
 
 Staging resolves pinned helper metadata, writes the CycloneDX SBOM and PEP 751 lock, and validates the complete candidate before replacing the staged release. A failed helper, hash, inventory or provenance check leaves the previous staged set unchanged.
 
-These builds aren't Authenticode-signed. Do not describe a checksum as a publisher signature. If a signing certificate is available for a later release, sign before generating final hashes and staging the release.
+These builds aren't Authenticode-signed. Do not describe a checksum as a publisher signature.
+
+## Signed builds
+
+SignPath Foundation only signs files built on GitHub-hosted runners, so a signed release comes from the hand-started [signed release workflow](../.github/workflows/release-signed.yml) instead of a local build. It builds both layouts the same way as above, sends them to SignPath with the [artifact configuration](../packaging/signpath/release.xml), and waits for the request to be approved there. `scripts/adopt-signed-release.js` then checks that signing added an Authenticode signature to each `AstraDownloader.exe` and changed nothing else, down to every other file in the one-folder ZIP. After that it rewrites the build metadata and both SHA-256 sidecars for the signed bytes. Download the `release-files-signed` artifact and stage it locally:
+
+```powershell
+npm run release:stage -- <folder>\AstraDownloader.exe <folder>\companion-build-metadata.json <folder>\AstraDownloader-onedir.zip
+```
+
+Until the `SIGNPATH_*` repository variables and the `SIGNPATH_API_TOKEN` secret are set, a run uploads the unsigned files only. With `SIGNPATH_SIGNING_POLICY_SLUG` set to `test-signing`, the files carry SignPath's test certificate, upload as `release-files-test-signed`, and never ship.
 
 ## Local checks
 
@@ -45,7 +55,7 @@ While a virtual environment is active, `npm run check` runs the Python gates and
 
 ```powershell
 npm test
-py -3.13 -m pytest -rs       # 1694 tests collected; the gate verifies this count
+py -3.13 -m pytest -rs       # 1699 tests collected; the gate verifies this count
 npm run check
 npm run smoke:gui
 ```

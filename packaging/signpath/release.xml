@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration for .github/workflows/release-signed.yml.
+  This copy is the source of truth: paste it into the SignPath project whenever it changes.
+  One signing request signs both copies of Astra Downloader's own executable, the one-file
+  AstraDownloader.exe and the one inside the one-folder ZIP, so each release needs one approval.
+  The Python, Qt and other third-party files in the one-folder ZIP are left as their makers
+  shipped them. SignPath Foundation requires every signed file to carry the project's product
+  name and the release version (build.py writes both into the version resource).
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <zip-file>
+    <pe-file path="AstraDownloader.exe" product-name="Astra Downloader" product-version="${version}">
+      <authenticode-sign />
+    </pe-file>
+    <zip-file path="AstraDownloader-onedir.zip">
+      <pe-file path="AstraDownloader/AstraDownloader.exe" product-name="Astra Downloader" product-version="${version}">
+        <authenticode-sign />
+      </pe-file>
+    </zip-file>
+  </zip-file>
+</artifact-configuration>

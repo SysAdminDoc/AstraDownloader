@@ -100,6 +100,8 @@ Your settings, queue, history, subscriptions, sign-ins and downloaded files stay
 
 Use `--install` for a silent installation without the progress window. It exits after installation. If it replaced a running instance, it relaunches Astra in the background. Otherwise the installed app stays closed.
 
+A first install opens on a privacy page before anything is copied. It has the two switches for the automatic GitHub calls, app update checks and yt-dlp updates, and both start on. Closing the window there cancels setup. For a silent install, `--no-update-check` and `--no-ytdlp-updates` turn the same two off, and they're saved before the app starts. The [privacy statement](../README.md#privacy) lists every network call the app makes.
+
 ```powershell
 .\AstraDownloader.exe --install
 ```

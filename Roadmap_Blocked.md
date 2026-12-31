@@ -11,6 +11,18 @@ The current checker requires complete German coverage and exposes English and Ge
 
 Native-speaker review is still needed before advertising each additional language. Translation-platform suggestions from earlier notes have not been re-evaluated in this marketing pass.
 
+## AD-175 | Sign the release EXEs through SignPath Foundation | waits on the application and SignPath's approval
+
+**State (2026-12-31):** the repository side is done. The README has the code signing policy and the privacy statement. A fresh install opens on a privacy page with switches for the app update check and yt-dlp updates, and `--install` takes `--no-update-check` and `--no-ytdlp-updates`. `.github/workflows/release-signed.yml` builds both layouts on a GitHub-hosted runner and sends them to SignPath once the repository variables exist. `packaging/signpath/release.xml` signs the one-file EXE and the EXE inside the one-folder ZIP. `scripts/adopt-signed-release.js` checks that signing added a signature and changed nothing else before it rewrites the metadata and both sidecars. It was tried against a real Authenticode signature made with a throwaway local certificate, and it refused a copy with one byte flipped.
+
+**Waiting on:**
+1. The application at signpath.org/apply under the product name "Astra Downloader". The form ends in a reCAPTCHA that the maintainer solves. A link with every field filled in is in the maintainer's notes.
+2. SignPath's answer. Their terms ask for "a certain verifiable reputation", and the repo has 9 stars and 456 release downloads. If they decline for reputation, write the reapply date here.
+3. After approval: accept the organization invite, paste `packaging/signpath/release.xml` as the default artifact configuration, allow `main` on the release-signing policy, put the CI token in the `SIGNPATH_API_TOKEN` secret, set the `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG` (`test-signing` first) and `SIGNPATH_ARTIFACT_CONFIGURATION_SLUG` variables, and install the SignPath GitHub App on this repository.
+4. One test-signed run. The signature step has to pass on both EXEs, `signtool verify /pa /v` locally too, and `--review-dir` on the test-signed one-file EXE (that proves PyInstaller still finds its archive behind the signature). After that, the first release-signed build has to update an unsigned install.
+
+**Recommendation:** submit the pre-filled application now. The same maintainer's NVMe Driver Patcher was accepted by SignPath Foundation in December 2026, which is the strongest reputation signal this repo can show. If SignPath declines, Azure Artifact Signing at $9.99 a month can sign the same workflow output with the signing step swapped, at the cost of the maintainer's legal name on the certificate.
+
 ## AD-30 | Mint PO tokens from a sidecar the app owns | needs a licence review
 
 **State:** the argv route is confirmed and the candidate is identified, so the
@@ -79,7 +91,7 @@ each actually needs:
 
 1. **The signed-release chain.** The release is unsigned and has a SHA-256 sidecar. A checksum is not a publisher signature. Exercising a signed chain needs a certificate the maintainer would
    have to buy and hold.
-   Update (2026-12-31): SignPath Foundation signs qualifying open-source projects for free, so this area is now an implementation item, AD-175 in `ROADMAP.md`. Strike it here once a signed release exists.
+   Update (2026-12-31): SignPath Foundation signs qualifying open-source projects for free. The repository side is built and the rest waits on SignPath, see AD-175 below. Strike it here once a signed release exists.
 2. **The whisper transcription live path.** Needs a real audio file and the
    whisper.cpp model downloaded for a live run, not a fixture.
 3. **Native-host stdio against a real Chrome profile.** Needs a browser

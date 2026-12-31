@@ -4403,6 +4403,18 @@
       <translation>Setup error details</translation>
     </message>
     <message>
+      <source>Astra Downloader doesn't collect telemetry or give your PC an ID. Apart from the sites you download from, it contacts GitHub for these two on its own. You can change both later in Settings under Maintenance.</source>
+      <translation>Astra Downloader doesn't collect telemetry or give your PC an ID. Apart from the sites you download from, it contacts GitHub for these two on its own. You can change both later in Settings under Maintenance.</translation>
+    </message>
+    <message>
+      <source>Setup also downloads yt-dlp, FFmpeg and, when YouTube needs one, a JavaScript runtime from GitHub. FFmpeg is replaced when it's a month old unless you pin its version.</source>
+      <translation>Setup also downloads yt-dlp, FFmpeg and, when YouTube needs one, a JavaScript runtime from GitHub. FFmpeg is replaced when it's a month old unless you pin its version.</translation>
+    </message>
+    <message>
+      <source>Install</source>
+      <translation>Install</translation>
+    </message>
+    <message>
       <source>Checking the installed version...</source>
       <translation>Checking the installed version...</translation>
     </message>
@@ -4441,6 +4453,10 @@
     <message>
       <source>Setup couldn't finish.</source>
       <translation>Setup couldn't finish.</translation>
+    </message>
+    <message>
+      <source>Read the privacy statement</source>
+      <translation>Read the privacy statement</translation>
     </message>
     <message>
       <source>That address is on a private, loopback, or link-local network. Astra Downloader only downloads from public sites.</source>

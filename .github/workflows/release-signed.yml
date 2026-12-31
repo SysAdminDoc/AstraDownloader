@@ -1,0 +1,145 @@
+name: Signed release build
+
+# The one build workflow in this repo. It's started by hand at release time and never on push.
+# SignPath Foundation signs only files built on GitHub-hosted runners, so the release EXE and the
+# one-folder ZIP come from here. Staging (SBOM, lock and inventory gate) still runs locally on the
+# downloaded files: npm run release:stage -- <exe> <metadata> <onedir-zip>.
+# Signing waits until the SIGNPATH_* repository variables and the SIGNPATH_API_TOKEN secret exist.
+# Before that, a run builds the same files unsigned. SIGNPATH_SIGNING_POLICY_SLUG picks the
+# certificate: test-signing (SignPath's test certificate) until the SignPath Foundation certificate
+# is issued, then release-signing.
+
+on:
+  workflow_dispatch:
+    inputs:
+      sign:
+        description: Send the build to SignPath for signing (each request still needs a manual approval there)
+        type: boolean
+        default: true
+
+permissions:
+  actions: read
+  contents: read
+
+concurrency:
+  group: signed-release
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # GitHub-hosted only. SignPath rejects open source builds that ran on self-hosted runners.
+    runs-on: windows-latest
+    timeout-minutes: 300
+    env:
+      SIGN: ${{ inputs.sign && vars.SIGNPATH_ORGANIZATION_ID != '' }}
+      POLICY: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+
+      - name: Build both layouts from the reviewed constraints
+        id: build
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          python -m venv .release-venv
+          if ($LASTEXITCODE) { throw 'venv creation failed' }
+          ./.release-venv/Scripts/python.exe -m pip install --require-virtualenv -r astra_downloader/constraints-release.txt
+          if ($LASTEXITCODE) { throw 'pip install failed' }
+          ./.release-venv/Scripts/python.exe astra_downloader/build.py
+          if ($LASTEXITCODE) { throw 'build.py failed' }
+          $out = Join-Path $env:RUNNER_TEMP 'unsigned'
+          New-Item -ItemType Directory -Path $out | Out-Null
+          Copy-Item -Destination $out -LiteralPath @(
+            'AstraDownloader.exe',
+            'AstraDownloader.exe.sha256',
+            'AstraDownloader-onedir.zip',
+            'AstraDownloader-onedir.zip.sha256',
+            'astra_downloader/build/companion-build-metadata.json'
+          )
+          $version = (Get-Content -Raw -LiteralPath (Join-Path $out 'companion-build-metadata.json') | ConvertFrom-Json).version
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "unexpected version: $version" }
+          "version=$version" >> $env:GITHUB_OUTPUT
+          "dir=$out" >> $env:GITHUB_OUTPUT
+
+      - name: Upload unsigned files
+        id: upload-unsigned
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-files-unsigned
+          path: ${{ steps.build.outputs.dir }}
+          if-no-files-found: error
+
+      - name: Sign with SignPath (waits for manual approval)
+        if: env.SIGN == 'true'
+        uses: SignPath/github-action-submit-signing-request@f6fab66967157cd0cb21458b70a4dcf0d0c273eb # v3.3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
+          parameters: |
+            version: ${{ toJSON(steps.build.outputs.version) }}
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 14400
+          output-artifact-directory: signed
+
+      - name: Check signatures
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $signed = (Resolve-Path -LiteralPath signed).Path
+          $inner = Join-Path $env:RUNNER_TEMP 'onedir-AstraDownloader.exe'
+          $zip = [System.IO.Compression.ZipFile]::OpenRead((Join-Path $signed 'AstraDownloader-onedir.zip'))
+          try {
+            $entry = $zip.GetEntry('AstraDownloader/AstraDownloader.exe')
+            if (-not $entry) { throw 'the one-folder ZIP has no AstraDownloader/AstraDownloader.exe' }
+            [System.IO.Compression.ZipFileExtensions]::ExtractToFile($entry, $inner, $true)
+          } finally {
+            $zip.Dispose()
+          }
+          $testSigned = $env:POLICY -eq 'test-signing'
+          foreach ($file in @((Join-Path $signed 'AstraDownloader.exe'), $inner)) {
+            $sig = Get-AuthenticodeSignature -LiteralPath $file
+            if ($testSigned) {
+              # The test certificate is self-signed, so Windows can't chain it to a trusted root.
+              # Each file still has to carry it.
+              if (-not $sig.SignerCertificate) { throw "${file}: not signed ($($sig.Status))" }
+            } elseif ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'SignPath Foundation') {
+              throw "${file}: $($sig.Status) $($sig.SignerCertificate.Subject)"
+            }
+            Write-Host "${file}: $($sig.Status), signed by $($sig.SignerCertificate.Subject)"
+          }
+
+      - name: Rewrite the hashes for the signed files
+        id: adopt
+        if: env.SIGN == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'release'
+          node scripts/adopt-signed-release.js '${{ steps.build.outputs.dir }}' signed $out
+          if ($LASTEXITCODE) { throw 'adopt-signed-release.js refused the signed files' }
+          "dir=$out" >> $env:GITHUB_OUTPUT
+
+      - name: Upload signed files
+        if: env.SIGN == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          # Test-signed files never ship, so they get their own name.
+          name: ${{ env.POLICY == 'test-signing' && 'release-files-test-signed' || 'release-files-signed' }}
+          path: ${{ steps.adopt.outputs.dir }}
+          if-no-files-found: error

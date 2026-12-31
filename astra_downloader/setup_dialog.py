@@ -6,6 +6,7 @@ from PySide6.QtCore import QEvent, Qt, QThread, QTimer, Signal, Slot
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QDialog,
     QHBoxLayout,
     QLabel,
@@ -13,7 +14,10 @@ from PySide6.QtWidgets import (
     QProgressBar,
     QPushButton,
     QVBoxLayout,
+    QWidget,
 )
+
+PRIVACY_STATEMENT_URL = "https://github.com/SysAdminDoc/AstraDownloader#privacy"
 
 try:
     from .gui_support import tr
@@ -41,13 +45,23 @@ class _SetupWorker(QThread):
 
 
 class SetupDialog(QDialog):
-    """Run one operation without permitting the active worker to be destroyed."""
+    """Run one operation without permitting the active worker to be destroyed.
 
-    def __init__(self, operation, *, title, version, icon_path=None, parent=None):
+    With ``ask_privacy`` the window opens on the privacy page first: the two
+    automatic GitHub calls a user can switch off, and an Install button.
+    Nothing runs until Install is pressed, and closing the window there
+    cancels setup before anything is copied.
+    """
+
+    def __init__(self, operation, *, title, version, icon_path=None, parent=None,
+                 ask_privacy=False):
         super().__init__(parent)
         self._complete = False
+        self._awaiting_choice = bool(ask_privacy)
+        self.cancelled = False
         self.operation_result = None
         self.error_message = ""
+        self.privacy_choices = {}
         titles = {
             "Installing Astra Downloader": tr("Installing Astra Downloader"),
             "Updating Astra Downloader": tr("Updating Astra Downloader"),
@@ -72,6 +86,12 @@ class SetupDialog(QDialog):
                 font: 600 14px 'Segoe UI'; }
             QPushButton:hover { background: #ff7867; }
             QPushButton:focus { border: 2px solid #fff8f4; }
+            QCheckBox { color: #f2f0ed; font: 14px 'Segoe UI'; spacing: 10px; min-height: 26px; }
+            QCheckBox::indicator { width: 17px; height: 17px; border-radius: 4px;
+                border: 1px solid #607080; background: transparent; }
+            QCheckBox::indicator:checked { background: #ff6552; border-color: #ff6552; }
+            QCheckBox::indicator:focus { border-color: #ffb2a5; }
+            QCheckBox::indicator:checked:focus { border-color: #170806; background: #ff7867; }
         """)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(28, 28, 28, 24)
@@ -122,17 +142,99 @@ class SetupDialog(QDialog):
         self.details.setMaximumHeight(144)
         self.details.hide()
         layout.addWidget(self.details)
+        self.privacy_panel = None
+        self.install_button = None
+        if self._awaiting_choice:
+            self._build_privacy_panel(layout)
         actions = QHBoxLayout()
         actions.addStretch()
         self.close_button = QPushButton(tr("Close"))
         self.close_button.clicked.connect(self.reject)
         self.close_button.hide()
         actions.addWidget(self.close_button)
+        if self.install_button is not None:
+            actions.addWidget(self.install_button)
         layout.addLayout(actions)
         self.worker = _SetupWorker(operation, self)
         self.worker.progress.connect(self._show_progress)
         self.worker.finished.connect(self._finish)
-        QTimer.singleShot(0, self.worker.start)
+        if self._awaiting_choice:
+            self.status.hide()
+            self.progress.hide()
+            self.hint.hide()
+            self.install_button.setFocus(Qt.FocusReason.OtherFocusReason)
+        else:
+            QTimer.singleShot(0, self.worker.start)
+
+    def _build_privacy_panel(self, layout):
+        panel = QWidget()
+        box = QVBoxLayout(panel)
+        box.setContentsMargins(0, 0, 0, 0)
+        box.setSpacing(10)
+        intro = QLabel(tr(
+            "Astra Downloader doesn't collect telemetry or give your PC an ID. "
+            "Apart from the sites you download from, it contacts GitHub for these "
+            "two on its own. You can change both later in Settings under Maintenance."
+        ))
+        intro.setWordWrap(True)
+        box.addWidget(intro)
+        self.check_app_updates = QCheckBox(tr("Check GitHub for new versions"))
+        self.check_app_updates.setChecked(True)
+        self.check_app_updates.setToolTip(tr(
+            "Asks GitHub about 90 seconds after start and every six hours whether a "
+            "newer Astra Downloader is out. Turned off, Astra never asks unless you "
+            "choose Check for app updates."
+        ))
+        box.addWidget(self.check_app_updates)
+        self.check_ytdlp_updates = QCheckBox(tr("Keep yt-dlp up to date automatically"))
+        self.check_ytdlp_updates.setChecked(True)
+        self.check_ytdlp_updates.setToolTip(tr(
+            "Checks at most once every 12 hours, when the server starts and "
+            "when the download queue goes idle."
+        ))
+        box.addWidget(self.check_ytdlp_updates)
+        note = QLabel(tr(
+            "Setup also downloads yt-dlp, FFmpeg and, when YouTube needs one, a "
+            "JavaScript runtime from GitHub. FFmpeg is replaced when it's a month "
+            "old unless you pin its version."
+        ))
+        note.setObjectName("setupHint")
+        note.setWordWrap(True)
+        box.addWidget(note)
+        link = QLabel(
+            f'<a style="color: #ff8a7a;" href="{PRIVACY_STATEMENT_URL}">'
+            f'{tr("Read the privacy statement")}</a>'
+        )
+        link.setObjectName("setupHint")
+        link.setTextFormat(Qt.TextFormat.RichText)
+        link.setOpenExternalLinks(True)
+        box.addWidget(link)
+        layout.addWidget(panel)
+        self.privacy_panel = panel
+        self.install_button = QPushButton(tr("Install"))
+        self.install_button.clicked.connect(self._start_after_privacy_choice)
+
+    @Slot()
+    def _start_after_privacy_choice(self):
+        if not self._awaiting_choice:
+            return
+        self._awaiting_choice = False
+        self.privacy_choices = {
+            "CheckForAppUpdates": self.check_app_updates.isChecked(),
+            "AutoUpdateYtDlp": self.check_ytdlp_updates.isChecked(),
+        }
+        self.privacy_panel.hide()
+        self.install_button.hide()
+        self.status.show()
+        self.progress.show()
+        self.hint.show()
+        self.adjustSize()
+        self.worker.start()
+
+    def _cancel_before_install(self):
+        self._awaiting_choice = False
+        self.cancelled = True
+        self._complete = True
 
     @Slot(str)
     def _show_progress(self, message):
@@ -169,12 +271,16 @@ class SetupDialog(QDialog):
         self.adjustSize()
 
     def closeEvent(self, event):
+        if self._awaiting_choice:
+            self._cancel_before_install()
         if not self._complete:
             event.ignore()
         else:
             super().closeEvent(event)
 
     def done(self, result):
+        if self._awaiting_choice:
+            self._cancel_before_install()
         if self._complete:
             super().done(result)
 
@@ -184,8 +290,14 @@ class SetupDialog(QDialog):
         return super().event(event)
 
 
-def run_setup_dialog(operation, *, title, version, icon_path=None):
-    """Return the worker result, or raise its failure after the user closes it."""
+def run_setup_dialog(operation, *, title, version, icon_path=None,
+                     ask_privacy=False, on_privacy_choices=None):
+    """Return the worker result, or raise its failure after the user closes it.
+
+    With ``ask_privacy``, ``on_privacy_choices`` receives the switches the
+    user left on or off once the operation has succeeded, before this
+    returns, and a false return from it fails setup.
+    """
     if current_thread() is not main_thread():
         raise RuntimeError("The setup dialog must run on the application thread.")
     app = QApplication.instance()
@@ -194,8 +306,17 @@ def run_setup_dialog(operation, *, title, version, icon_path=None):
         app._setup_translator = install_companion_translator(app, "system")
     if QThread.currentThread() != app.thread():
         raise RuntimeError("The setup dialog must run on the application thread.")
-    dialog = SetupDialog(operation, title=title, version=version, icon_path=icon_path)
+    dialog = SetupDialog(operation, title=title, version=version, icon_path=icon_path,
+                         ask_privacy=ask_privacy)
     dialog.exec()
+    if dialog.cancelled:
+        raise RuntimeError("Setup was cancelled before anything was installed.")
     if dialog.worker.error is not None:
         raise RuntimeError(dialog.error_message) from dialog.worker.error
+    if dialog.privacy_choices and on_privacy_choices is not None:
+        if on_privacy_choices(dict(dialog.privacy_choices)) is False:
+            raise RuntimeError(
+                "Astra Downloader was installed, but the update switches you chose "
+                "couldn't be saved. Set them in Settings under Maintenance."
+            )
     return dialog.operation_result

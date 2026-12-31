@@ -576,9 +576,13 @@ async function stageCompanionRelease(
 }
 
 if (require.main === module) {
+    // node scripts/stage-companion-release.js [exe] [metadata] [onedir-zip]
+    // Each file's .sha256 sidecar is read from beside it.
     stageCompanionRelease(
         process.argv[2] || DEFAULT_SOURCE,
         process.argv[3] || DEFAULT_METADATA_SOURCE,
+        undefined,
+        process.argv[4] || DEFAULT_ONEDIR_SOURCE,
     ).catch((err) => {
         console.error('[stage-companion-release] ' + err.message);
         process.exitCode = 1;
@@ -588,13 +592,18 @@ if (require.main === module) {
 module.exports = {
     RELEASE_FILE_NAMES,
     publishReleaseCandidate,
+    readValidatedCompanionExe,
     readValidatedMetadata,
     readValidatedOnedirArchive,
     readEmbeddedBuildMetadata,
     readValidatedSidecar,
+    readValidatedZipEntries,
+    readValidatedZipEntry,
     runReleaseTransaction,
+    sha256,
     validateReleaseCandidate,
     validateSharedBuildMetadata,
     writeCandidateArtifacts,
+    writeValidatedSidecar,
     stageCompanionRelease,
 };

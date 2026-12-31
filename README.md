@@ -49,6 +49,15 @@ Get-FileHash .\AstraDownloader.exe -Algorithm SHA256
 
 For the portable ZIP, compare its hash with `AstraDownloader-onedir.zip.sha256` instead. If your security software reports a problem, stop and investigate it.
 
+### Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+Signing is being set up. Until the first signed release the files stay unsigned and the hash check above still applies. After that, every signed file is built from this repository by GitHub Actions ([the release workflow](.github/workflows/release-signed.yml), with the signing rules in [packaging/signpath](packaging/signpath/release.xml)), and each release is approved by hand before it's signed. What the app sends over the network is listed under [Privacy](#privacy).
+
+- Committers and reviewers: [SysAdminDoc](https://github.com/SysAdminDoc)
+- Approvers: [SysAdminDoc](https://github.com/SysAdminDoc)
+
 ## Your first download
 
 1. Open the app, finish tool setup and confirm a download folder.
@@ -93,6 +102,27 @@ The installed app keeps state in `%LOCALAPPDATA%\AstraDownloader`. A new portabl
 Cookies are filtered to the selected site's registrable domain. yt-dlp receives them when needed and can send them to that site. The interface and local API expose sign-in metadata, not the stored secrets. Settings exports omit cookies and credentials. A site username or password passed to yt-dlp can be visible to another process running as your Windows user.
 
 The local API uses loopback addresses and session-token checks. Download URL checks reject explicit private or local IP targets and embedded credentials, but **they are not a network sandbox**: DNS results and redirects can still reach addresses those checks don't resolve. See the [threat model](docs/yt-dlp-cookie-threat-model.md) and [security policy](SECURITY.md).
+
+## Privacy
+
+Astra Downloader doesn't collect telemetry or analytics and never gives your PC an ID. It downloads from the sites you give it. On its own it contacts only GitHub, for these:
+
+| What | When | How to turn it off |
+| --- | --- | --- |
+| App update check | About 90 seconds after start, then every six hours | **Check GitHub for new versions** in Settings under Maintenance or in the install window, or `--no-update-check` with `--install` |
+| yt-dlp updates | At most every 12 hours, when the server starts and when the queue goes idle | **Keep yt-dlp up to date automatically** in the same two places, or `--no-ytdlp-updates` with `--install` |
+| FFmpeg refresh | During the six-hour self-check, when FFmpeg is over 30 days old and nothing is downloading | Pin FFmpeg's version in Settings under Maintenance. There's no other switch yet. |
+| Setup and repairs | First-run setup downloads yt-dlp, FFmpeg, the app icon and, when YouTube needs one, a JavaScript runtime (Deno or QuickJS). The self-check replaces any of them that goes missing or stops working. | None. Every download is checked against its published SHA-256. |
+
+These requests carry the stock User-Agent of the Python requests library and no account, ID or settings. Astra reads the time and its remaining GitHub API allowance from the same responses instead of asking again.
+
+A few features you turn on talk to other services:
+
+- Local subtitles download whisper.cpp from GitHub and its speech model from Hugging Face.
+- SponsorBlock asks sponsor.ajay.app which parts of a video to skip.
+- A webhook posts each finished download's details to the address you enter.
+- Kick videos are looked up through Kick's own playback service.
+- Subscriptions check the channels you add, on the schedule you set.
 
 ## Run or build from source
 
