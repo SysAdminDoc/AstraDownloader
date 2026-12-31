@@ -280,7 +280,7 @@ def create_api(config, dl_manager, history, *, dependencies):
     SERVICE_API_VERSION = dependencies['SERVICE_API_VERSION']
     SERVICE_API_MINIMUM_CLIENT = dependencies['SERVICE_API_MINIMUM_CLIENT']
     SERVICE_ID = dependencies['SERVICE_ID']
-    YTDLP_PATH = dependencies['YTDLP_PATH']
+    YTDLP_PATH = dependencies['YTDLP_PATH']  # called: the active copy changes on update
     _folder_pick_q = dependencies['_folder_pick_q']
     _folder_picker_service = dependencies['_folder_picker_service']
     _run_companion_self_update = dependencies['_run_companion_self_update']
@@ -2096,7 +2096,7 @@ def _register_system_routes(api, context, dependencies):
         """
         if not check_auth():
             return cors_response({"error": "Astra Downloader rejected the request. Refresh the private token in Astra Deck."}, 401)
-        if not YTDLP_PATH.exists():
+        if not YTDLP_PATH().exists():
             return cors_response({
                 "error": "yt-dlp is not installed yet. Finish the Astra Downloader setup first.",
                 "ok": False,
@@ -2110,27 +2110,16 @@ def _register_system_routes(api, context, dependencies):
             )
             return cors_response(
                 {
-                    "error": f"{active_downloads} still in flight. Wait for them to finish, then try again. "
-                             f"yt-dlp -U atomically replaces the binary and would race the active subprocess.",
+                    "error": f"{active_downloads} still in flight. Wait for them to finish, then try again.",
                     "ok": False,
                     "inFlight": in_flight,
                 },
                 409,
             )
-        result = _run_ytdlp_self_update(
-            config, source_tag='manual', active_count_fn=dl_manager.active_count,
-        )
-        # 200 with ok:true on success; 409 when a download started during the
-        # update and held the swap back (the same answer as the check above);
-        # 500 otherwise, so the popup can branch on HTTP status as well as the
-        # body field.
-        if result.get('ok'):
-            status = 200
-        elif result.get('error_code') == 'deferred-busy':
-            status = 409
-        else:
-            status = 500
-        return cors_response(result, status)
+        result = _run_ytdlp_self_update(config, source_tag='manual')
+        # 200 with ok:true on success, 500 otherwise, so the popup can branch
+        # on HTTP status as well as the body field.
+        return cors_response(result, 200 if result.get('ok') else 500)
 
     @api.route('/update', methods=['POST'])
     def update_companion():

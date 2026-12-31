@@ -2352,10 +2352,31 @@ class ManagedBinaryPinTests(unittest.TestCase):
             "a tool the pin UI can roll back must retain the copy it replaces",
         )
 
-    def test_the_ytdlp_updater_targets_the_pin_instead_of_the_alias(self):
-        source = inspect.getsource(ad._run_ytdlp_self_update)
-        self.assertIn("managed_binary_pin_for(config, 'yt-dlp')", source)
-        self.assertIn("f'{channel}@{target}'", source)
+    def test_the_ytdlp_release_follows_the_pin_and_yt_dlps_lock_lines(self):
+        # The zip build has no updater, so Astra applies yt-dlp's lock lines
+        # itself: "latest" stops at a lock, a pin past it is refused.
+        spec = (
+            "lockV2 yt-dlp/yt-dlp 2026.11.01 win_dir .+ Windows-\n"
+            "lockV2 yt-dlp/yt-dlp-nightly-builds 2026.01.01.000000 win_dir .+\n"
+        )
+
+        def resolve(pins=None):
+            config = FakeConfig({"YtDlpUpdateChannel": "stable",
+                                 "ManagedBinaryPins": pins or {}})
+            return ad.resolve_ytdlp_release(config)
+
+        with mock.patch.object(ad, "fetch_latest_ytdlp_tag", return_value="2026.12.12"), \
+                mock.patch.object(ad, "_fetch_small_text", return_value=spec):
+            self.assertEqual(resolve()["tag"], "2026.11.01")
+            pinned = resolve({"yt-dlp": "2026.10.30"})
+            self.assertEqual((pinned["tag"], pinned["pinned"]), ("2026.10.30", True))
+            with self.assertRaisesRegex(RuntimeError, "does not support this version of Windows"):
+                resolve({"yt-dlp": "2026.12.12"})
+
+        with mock.patch.object(ad, "fetch_latest_ytdlp_tag", return_value="2026.12.12"), \
+                mock.patch.object(ad, "_fetch_small_text", return_value=""):
+            # No line for this build: the latest release stands.
+            self.assertEqual(resolve()["tag"], "2026.12.12")
 
     def test_the_auto_update_stops_asking_once_the_pin_is_satisfied(self):
         ran = []

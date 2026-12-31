@@ -404,9 +404,6 @@ _REQUIRED_SETUP_DEPENDENCIES = frozenset({
     'WHISPER_BIN_MIN_BYTES',
     'WHISPER_BIN_PATH',
     'YTDLP_PATH',
-    'YTDLP_SHA256_ASSET',
-    'YTDLP_SHA256_URL',
-    'YTDLP_URL',
     'download_file_atomic',
     'ensure_system_integrations',
     'extract_archive_executable_atomic',
@@ -414,6 +411,7 @@ _REQUIRED_SETUP_DEPENDENCIES = frozenset({
     'get_ffmpeg_version',
     'get_ytdlp_version',
     'http_get',
+    'install_ytdlp_runtime',
     'log_crash',
     'probe_javascript_runtime',
     'provision_deno',
@@ -551,43 +549,14 @@ class SetupWorkerCore(QThread):
         self.log.emit(f"  {label} checksum OK")
         return True
 
-    def _download_verified_binary(
-        self, url, destination, sidecar_url, asset_name=None, label="", **download_kwargs
-    ):
-        """Stage a helper download until its release checksum has passed."""
-        destination = Path(destination)
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        staged = destination.with_name(
-            f".{destination.name}.{uuid.uuid4().hex}.verified"
-        )
-        try:
-            self._dependencies['download_file_atomic'](
-                url, staged, **download_kwargs
-            )
-            self._verify_required_checksum(
-                staged, sidecar_url, asset_name=asset_name, label=label
-            )
-            os.replace(staged, destination)
-            return destination
-        finally:
-            try:
-                staged.unlink(missing_ok=True)
-            except OSError:
-                # reason: failed staging cleanup may race with antivirus
-                pass
-
     def _install_ytdlp(self):
-        """Download the current yt-dlp and put it in place once it verifies."""
+        """Download yt-dlp's unpacked build into a folder of its own and use it."""
         self.log.emit("Downloading yt-dlp...")
         self.progress.emit(10)
-        self._download_verified_binary(
-            self._value('YTDLP_URL'), self._value('YTDLP_PATH'),
-            self._value('YTDLP_SHA256_URL'),
-            asset_name=self._value('YTDLP_SHA256_ASSET'), label="yt-dlp",
-            timeout=60, chunk_size=65536,
+        installed = self._dependencies['install_ytdlp_runtime'](
             progress_cb=self._ranged_progress_cb(10, 28),
         )
-        self.log.emit("  Done")
+        self.log.emit(f"  yt-dlp {installed['version']} checksum OK")
 
     def _fetch_ffmpeg_archive(self, destination):
         """Download the FFmpeg archive, inside the size limit, and verify it."""
@@ -7767,7 +7736,6 @@ class MainWindowCore(
             try:
                 result = self._dependencies['_run_ytdlp_self_update'](
                     self.config, source_tag='gui',
-                    active_count_fn=self.dl_manager.active_count,
                 )
             except Exception as e:
                 result = {
@@ -7795,14 +7763,6 @@ class MainWindowCore(
             self._show_settings_status(
                 tr_format("yt-dlp {version} is ready.", version=version),
                 "success",
-            )
-            return
-        if result.get('error_code') == 'deferred-busy':
-            # A download started mid-update; nothing failed and nothing changed.
-            self._append_log(f"yt-dlp update held back: {result.get('error')}")
-            self._show_settings_status(
-                "Wait for active downloads to finish before updating yt-dlp.",
-                "warning",
             )
             return
         recovery = (

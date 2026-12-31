@@ -628,6 +628,43 @@ class UpdateAfterFailureTests(unittest.TestCase):
                 self.assertTrue(started.wait(10))
 
 
+class YtdlpFolderCopyTests(unittest.TestCase):
+    """Each yt-dlp copy has its own folder, so going back is a switch."""
+
+    def test_repair_switches_to_the_copy_before_and_startup_keeps_only_two(self):
+        names = ('2026.11.01-aaaaaaaa', '2026.12.01-bbbbbbbb', '2026.12.12-cccccccc')
+        with tempfile.TemporaryDirectory() as folder:
+            install = Path(folder)
+            root = install / 'yt-dlp'
+            for name in names:
+                (root / name / '_internal').mkdir(parents=True)
+                (root / name / 'yt-dlp.exe').write_bytes(name.encode())
+            (install / 'yt-dlp.exe').write_bytes(b'onefile')
+            (install / ad.YTDLP_ROLLBACK_FILENAME).write_bytes(b'older onefile')
+            ad.ytdlp_dist.write_pointer(root, names[2], names[1])
+            active = root / names[2] / 'yt-dlp.exe'
+            with mock.patch.object(ad, 'INSTALL_DIR', install), \
+                    mock.patch.object(ad, 'YTDLP_PATH', active), \
+                    mock.patch.object(ad, 'write_persistent_log'):
+                backup = ad.managed_binary_rollback_path('yt-dlp')
+                self.assertEqual(backup, root / names[1] / 'yt-dlp.exe')
+                # What ToolMaintainer._restore_previous hands the kept copy to.
+                ad._restore_tool_copy(backup, active)
+                self.assertEqual(ad.YTDLP_PATH, backup)
+                self.assertEqual(active.read_bytes(), names[2].encode(),
+                                 'the broken copy is switched away from, not overwritten')
+                self.assertEqual(ad.ytdlp_dist.read_pointer(root),
+                                 {'active': names[1], 'previous': names[2]})
+                removed = ad.prune_ytdlp_copies()
+
+            self.assertEqual(sorted(p.name for p in root.iterdir()),
+                             [names[1], names[2], 'active.json'])
+            self.assertIn(names[0], removed)
+            self.assertFalse((install / 'yt-dlp.exe').exists(),
+                             'two folder copies leave the onefile one with no job')
+            self.assertFalse((install / ad.YTDLP_ROLLBACK_FILENAME).exists())
+
+
 class ServerWatchTests(unittest.TestCase):
     def window(self, **fields):
         core = gui_module_for_tests().MainWindowCore

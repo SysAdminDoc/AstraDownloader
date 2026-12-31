@@ -181,6 +181,7 @@ try:
     )
     from .native_sources import NATIVE_SOURCE_MAX_BYTES, resolve_native_source
     from .update_trust import UpdateTrustError, check_update_trust, classify_running_copy
+    from . import ytdlp_dist
     from .self_repair import (
         FFMPEG_REFRESH_DAYS, TOOL_MAINTENANCE_FIRST_DELAY_SECONDS,
         TOOL_MAINTENANCE_INTERVAL_SECONDS, TOOL_MAINTENANCE_RETRY_SECONDS,
@@ -348,6 +349,7 @@ except ImportError:  # Direct script / flat source-path compatibility.
     )
     from native_sources import NATIVE_SOURCE_MAX_BYTES, resolve_native_source
     from update_trust import UpdateTrustError, check_update_trust, classify_running_copy
+    import ytdlp_dist
     from self_repair import (
         FFMPEG_REFRESH_DAYS, TOOL_MAINTENANCE_FIRST_DELAY_SECONDS,
         TOOL_MAINTENANCE_INTERVAL_SECONDS, TOOL_MAINTENANCE_RETRY_SECONDS,
@@ -597,7 +599,15 @@ DOWNLOAD_QUEUE_PATH = INSTALL_DIR / 'download-queue.json'
 SUBSCRIPTIONS_PATH = INSTALL_DIR / 'subscriptions.json'
 LOG_PATH = INSTALL_DIR / 'server.log'
 CRASH_LOG_PATH = INSTALL_DIR / 'crash.log'
-YTDLP_PATH = INSTALL_DIR / 'yt-dlp.exe'
+# The onefile yt-dlp.exe older versions installed. It stays the copy in use
+# until the first unpacked build replaces it, then the rollback copy until a
+# second one does (see ytdlp_dist).
+YTDLP_LEGACY_NAME = 'yt-dlp.exe'
+# Reassigned by _set_ytdlp_path() whenever another copy becomes active. Every
+# caller reads it at spawn time, so a running yt-dlp keeps its own folder.
+YTDLP_PATH = ytdlp_dist.resolve_exe(
+    ytdlp_dist.dist_root(INSTALL_DIR), INSTALL_DIR / YTDLP_LEGACY_NAME,
+)
 FFMPEG_PATH = INSTALL_DIR / 'ffmpeg.exe'
 FFPROBE_PATH = INSTALL_DIR / 'ffprobe.exe'
 WHISPER_MODEL_NAME = 'ggml-tiny-q5_1.bin'
@@ -669,7 +679,6 @@ ICON_PATH = INSTALL_DIR / 'AstraDownloader.ico'
 # Scheduled subscriptions keep their archive in the schema-checked
 # subscriptions.json document. Normal downloads still always re-run.
 
-YTDLP_URL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe"
 FFMPEG_URL = "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip"
 DENO_DIR = INSTALL_DIR / 'deno'
 DENO_PATH = DENO_DIR / 'deno.exe'
@@ -804,8 +813,9 @@ MAX_RESPONSE_BYTES = 10 * 1024 * 1024
 # v1.2.0: upstream publishes per-release checksum sidecars. Executable helper
 # downloads must fail closed when their sidecar is missing or malformed; using
 # an unverified yt-dlp/ffmpeg binary is worse than a blocked first-run setup.
-YTDLP_SHA256_URL = "https://github.com/yt-dlp/yt-dlp/releases/latest/download/SHA2-256SUMS"
-YTDLP_SHA256_ASSET = "yt-dlp.exe"
+# yt-dlp_win.zip is about 24 MB and unpacks to about 42 MB (2026-12). The cap
+# covers the download and, separately, what it unpacks to.
+YTDLP_DIST_MAX_BYTES = 200 * 1024 * 1024
 FFMPEG_SHA256_URL = "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/checksums.sha256"
 FFMPEG_SHA256_ASSET = Path(urlparse(FFMPEG_URL).path).name
 # v1.2.0: stamp we write under HKCU so shortcut/protocol/task/uninstall
@@ -1668,7 +1678,8 @@ def extract_archive_executable_atomic(archive_path, destination, executable_name
 
 def extract_archive_directory_atomic(archive_path, destination,
                                      executable_name,
-                                     max_bytes=HELPER_DOWNLOAD_MAX_BYTES):
+                                     max_bytes=HELPER_DOWNLOAD_MAX_BYTES,
+                                     allow_empty_files=False):
     """Install a verified runtime archive while retaining its sibling DLLs.
 
     ``extract_archive_executable_atomic`` is intentionally limited to one
@@ -1708,7 +1719,7 @@ def extract_archive_directory_atomic(archive_path, destination,
                 mode = (int(info.external_attr) >> 16) & 0xFFFF
                 if stat.S_ISLNK(mode):
                     raise RuntimeError('Downloaded runtime archive contained a symlink')
-                if info.file_size <= 0:
+                if info.file_size <= 0 and not allow_empty_files:
                     raise RuntimeError(f'Runtime archive member {raw_name} was empty')
                 member_size = int(info.file_size)
                 if expanded + member_size > max_bytes:
@@ -2911,7 +2922,11 @@ def managed_binary_rollback_path(name):
     """Return where the previous copy of one managed binary is retained."""
     name = str(name or '').strip().lower()
     if name == 'yt-dlp':
-        # The updater has retained this name since before pinning existed.
+        root = _ytdlp_dist_root()
+        if ytdlp_dist.has_pointer(root):
+            previous = ytdlp_dist.read_pointer(root)['previous']
+            return ytdlp_dist.folder_exe(root, previous) if previous else _ytdlp_legacy_path()
+        # A onefile install that hasn't moved to the unpacked build yet.
         return INSTALL_DIR / YTDLP_ROLLBACK_FILENAME
     if name == 'whisper':
         # The CLI inside a copy of its whole folder, DLLs and stamp included.
@@ -2928,6 +2943,10 @@ def retain_managed_binary_rollback(name):
     only means this particular version cannot be returned to.
     """
     name = str(name or '').strip().lower()
+    if name == 'yt-dlp' and ytdlp_dist.has_pointer(_ytdlp_dist_root()):
+        # The previous folder is the kept copy already; copying the active
+        # exe over its exe would mix two releases in one folder.
+        return ''
     path = managed_binary_paths().get(name)
     backup = managed_binary_rollback_path(name)
     if path is None or backup is None or not managed_binary_usable(
@@ -3055,6 +3074,10 @@ def rollback_managed_binary(config, name):
     try:
         if name == 'whisper':
             replace_directory_with_copy(backup.parent, path.parent)
+        elif name == 'yt-dlp' and ytdlp_dist.has_pointer(_ytdlp_dist_root()):
+            # Each copy has its own folder, so going back is a switch.
+            with _YTDLP_UPDATE_LOCK:
+                path = switch_ytdlp_to_previous()
         else:
             atomic_copy_verified(backup, path)
     except Exception as exc:  # noqa: BLE001
@@ -3386,12 +3409,6 @@ def mark_ytdlp_update_check(config):
     mark_ytdlp_update_attempt(config, succeeded=True)
 
 
-_YTDLP_HELD_BACK_MESSAGE = (
-    'A download started while yt-dlp was updating, so the current copy stays '
-    'in place. Try again when downloads finish.'
-)
-
-
 def _downloads_may_be_running_ytdlp(active_count_fn):
     """True while a download may hold yt-dlp.exe open; unknown counts as busy."""
     if active_count_fn is None:
@@ -3403,19 +3420,209 @@ def _downloads_may_be_running_ytdlp(active_count_fn):
         return True
 
 
-def _run_ytdlp_self_update(config, source_tag, active_count_fn=None):
-    """Update a staged yt-dlp copy, then activate it with verified rollback.
+def _ytdlp_dist_root():
+    return ytdlp_dist.dist_root(INSTALL_DIR)
 
-    Running ``-U`` against the live executable made a valid-but-broken update
-    irreversible.  The updater now mutates a sibling staging copy, verifies
-    ``--version``, retains one byte-verified last-known-good copy, atomically
-    activates, and restores the backup if the post-activation probe fails.
 
-    Callers check ``active_count_fn`` before starting, but fetching the update
-    takes seconds and a download can start meanwhile. Windows will not replace
-    an executable that is running, so the count is read again just before the
-    swap. A download that got there first holds the update back without the
-    failure backoff, so the next idle moment can apply it.
+def _ytdlp_legacy_path():
+    return INSTALL_DIR / YTDLP_LEGACY_NAME
+
+
+def _set_ytdlp_path(path):
+    """Send every later yt-dlp spawn to ``path`` and forget the old copy's answers."""
+    global YTDLP_PATH
+    YTDLP_PATH = Path(path)
+    _managed_tool_changed('yt-dlp')
+
+
+def _ytdlp_channel(config):
+    try:
+        channel = str((config.get('YtDlpUpdateChannel', 'nightly') if config else 'nightly') or 'nightly').lower()
+    except Exception:
+        # reason: an unreadable channel setting falls back to the shipped default rather than blocking the update
+        channel = 'nightly'
+    return channel if channel in ytdlp_dist.CHANNEL_REPOS else 'nightly'
+
+
+def _fetch_small_text(url, timeout=15):
+    """A small release asset as text, or None when the release doesn't have it."""
+    with first_party_http_get(url, stream=True, timeout=timeout) as response:
+        if response.status_code == 404:
+            return None
+        response.raise_for_status()
+        body = bytearray()
+        for chunk in response.iter_content(4096):
+            body.extend(chunk or b'')
+            if len(body) > CHECKSUM_SIDECAR_MAX_BYTES:
+                raise RuntimeError(f'{url} is larger than a release text file should be.')
+    text = body.decode('utf-8', errors='replace')
+    if '<!DOCTYPE html>' in text[:512]:
+        # GitHub can answer a missing asset with an error page and status 200.
+        raise RuntimeError(f'GitHub answered {url} with a web page.')
+    return text
+
+
+def fetch_latest_ytdlp_tag(repo, timeout=15):
+    """The newest release tag of ``repo``, read from GitHub's redirect.
+
+    github.com/<repo>/releases/latest redirects to the release's tag page.
+    Reading that uses none of the 60 API calls an hour GitHub allows a PC
+    without a token, which other people on the same network share.
+    """
+    url = f'https://github.com/{repo}/releases/latest'
+    with first_party_http_get(url, timeout=timeout, allow_redirects=False, stream=True) as response:
+        location = str(response.headers.get('Location') or '')
+    match = re.search(r'/releases/tag/([^/?#]+)$', location)
+    tag = match.group(1) if match else ''
+    if not re.fullmatch(r'\d{4}\.\d{1,2}\.\d{1,2}(?:\.\d+)?', tag):
+        raise RuntimeError(f'Could not read the latest yt-dlp release from {repo}.')
+    return tag
+
+
+def resolve_ytdlp_release(config):
+    """Pick the yt-dlp release to install: ``{'repo', 'tag', 'channel', 'pinned'}``.
+
+    Follows the update channel and any pin, then yt-dlp's own lock lines in
+    ``_update_spec``, the way its updater would. The zip build has no
+    updater to apply them. The lines are checked for this build and for the
+    onefile one, so a lock written for one Windows build reaches the other.
+    Raises when the release is refused or can't be read.
+    """
+    channel = _ytdlp_channel(config)
+    repo = ytdlp_dist.CHANNEL_REPOS[channel]
+    pin = managed_binary_pin_for(config, 'yt-dlp') if config is not None else ''
+    resolved = pin or fetch_latest_ytdlp_tag(repo)
+    spec = _fetch_small_text(ytdlp_dist.latest_asset_url(repo, '_update_spec'))
+    if spec is None and pin:
+        spec = _fetch_small_text(ytdlp_dist.release_asset_url(repo, pin, '_update_spec'))
+    if spec is None:
+        raise RuntimeError(f'yt-dlp {resolved} has no update rules to check it against.')
+    targets = []
+    for variant in (ytdlp_dist.DIST_VARIANT, 'win_exe'):
+        target = ytdlp_dist.apply_update_spec(
+            spec, repo, resolved, exact=bool(pin),
+            identifier=ytdlp_dist.system_identifier(variant),
+        )
+        if not target:
+            raise RuntimeError(
+                f'yt-dlp {resolved} does not support this version of Windows, so it was not installed.'
+            )
+        targets.append(target)
+    tag = targets[0] if ytdlp_dist.version_at_least(targets[1], targets[0]) else targets[1]
+    return {'repo': repo, 'tag': tag, 'channel': channel, 'pinned': bool(pin)}
+
+
+def install_ytdlp_runtime(config=None, *, release=None, progress_cb=None):
+    """Download yt-dlp's unpacked build into a new folder and switch to it.
+
+    Callers hold _YTDLP_UPDATE_LOCK. The copy becomes active only after its
+    zip matched the release's SHA2-256SUMS and the unpacked yt-dlp.exe
+    reported the expected version, so a failure anywhere leaves the copy in
+    use as it was. Returns ``{'version', 'folder', 'previous'}``.
+    """
+    release = release or resolve_ytdlp_release(config)
+    repo, tag = release['repo'], release['tag']
+    root = _ytdlp_dist_root()
+    root.mkdir(parents=True, exist_ok=True)
+    expected = fetch_expected_sha256(
+        ytdlp_dist.release_asset_url(repo, tag, 'SHA2-256SUMS'),
+        target_asset=ytdlp_dist.DIST_ASSET,
+    )
+    if not expected:
+        raise RuntimeError(f'yt-dlp {tag} lists no SHA-256 for {ytdlp_dist.DIST_ASSET}, so it was not installed.')
+    staging = ytdlp_dist.partial_folder(root)
+    archive = staging.with_name(staging.name + '.zip')
+    try:
+        download_file_atomic(
+            ytdlp_dist.release_asset_url(repo, tag, ytdlp_dist.DIST_ASSET), archive,
+            timeout=60, chunk_size=65536, progress_cb=progress_cb,
+            max_bytes=YTDLP_DIST_MAX_BYTES,
+        )
+        verify_file_sha256(archive, expected)
+        exe = extract_archive_directory_atomic(
+            archive, staging, ytdlp_dist.DIST_EXE,
+            max_bytes=YTDLP_DIST_MAX_BYTES, allow_empty_files=True,
+        )
+        # A fresh unpack is scanned by antivirus on its first start.
+        version = _probe_ytdlp_binary(exe, timeout=60)
+        if version != tag:
+            raise RuntimeError(
+                f'The downloaded yt-dlp reports {version or "no version"} instead of {tag}.'
+            )
+        name = ytdlp_dist.new_folder_name(version)
+        os.replace(staging, root / name)
+    finally:
+        try:
+            archive.unlink(missing_ok=True)
+        except OSError:
+            # reason: a leftover download is swept by the next startup prune
+            pass
+        shutil.rmtree(staging, ignore_errors=True)
+    pointer = ytdlp_dist.read_pointer(root)
+    current = pointer['active']
+    current_exe = ytdlp_dist.folder_exe(root, current) if current else _ytdlp_legacy_path()
+    # A broken copy being repaired doesn't push out the working one before it.
+    previous = current if _probe_ytdlp_binary(current_exe) else pointer['previous']
+    ytdlp_dist.write_pointer(root, name, previous)
+    _set_ytdlp_path(ytdlp_dist.folder_exe(root, name))
+    write_persistent_log(
+        f'yt-dlp {version} ({release["channel"]}) is active from its own folder. '
+        f'Kept for rollback: {previous or "the onefile yt-dlp.exe"}.'
+    )
+    return {'version': version, 'folder': name, 'previous': previous}
+
+
+def switch_ytdlp_to_previous():
+    """Make the kept previous copy active again. Returns the exe now in use.
+
+    Callers hold _YTDLP_UPDATE_LOCK. Without folder copies there's nothing
+    to switch to, and this returns None.
+    """
+    root = _ytdlp_dist_root()
+    if not ytdlp_dist.has_pointer(root):
+        return None
+    pointer = ytdlp_dist.read_pointer(root)
+    ytdlp_dist.write_pointer(root, pointer['previous'], pointer['active'])
+    path = ytdlp_dist.resolve_exe(root, _ytdlp_legacy_path())
+    _set_ytdlp_path(path)
+    write_persistent_log(f'yt-dlp switched back to {pointer["previous"] or "the onefile yt-dlp.exe"}.')
+    return path
+
+
+def prune_ytdlp_copies():
+    """Delete yt-dlp copies other than the active one and the one before it.
+
+    Runs at startup, before anything can start yt-dlp, so no download is
+    using an old folder. Once two folder copies exist, the onefile copy an
+    older version installed isn't the rollback target any more and goes too.
+    """
+    root = _ytdlp_dist_root()
+    if not root.is_dir():
+        return []
+    pointer = ytdlp_dist.read_pointer(root)
+    removed = ytdlp_dist.prune(root, (pointer['active'], pointer['previous']))
+    if ytdlp_dist.has_pointer(root) and pointer['active'] and pointer['previous']:
+        for legacy in (_ytdlp_legacy_path(), INSTALL_DIR / YTDLP_ROLLBACK_FILENAME):
+            try:
+                if legacy.exists():
+                    legacy.unlink()
+                    removed.append(legacy.name)
+            except OSError:
+                # reason: a file still open is left for the next startup
+                pass
+    if removed:
+        write_persistent_log(f'Removed older yt-dlp copies: {", ".join(removed)}.')
+    return removed
+
+
+def _run_ytdlp_self_update(config, source_tag):
+    """Install the release the channel, pin and lock lines pick, in a new folder.
+
+    The copy in use is never written to. The release is downloaded, checked
+    against SHA2-256SUMS, unpacked into a folder of its own and run once
+    before active.json points at it. If it then fails from the active path,
+    the previous copy is switched back. A onefile install moves to the
+    unpacked build on its first update, even when its version is current.
     """
     if not _YTDLP_UPDATE_LOCK.acquire(blocking=False):
         return {
@@ -3427,8 +3634,6 @@ def _run_ytdlp_self_update(config, source_tag, active_count_fn=None):
             'source': source_tag,
         }
 
-    stage_path = INSTALL_DIR / f'.yt-dlp.update.{uuid.uuid4().hex}.exe'
-    backup_path = INSTALL_DIR / YTDLP_ROLLBACK_FILENAME
     version_before = _probe_ytdlp_binary(YTDLP_PATH)
     base = {
         'exit_code': -1,
@@ -3441,7 +3646,6 @@ def _run_ytdlp_self_update(config, source_tag, active_count_fn=None):
         'source': source_tag,
     }
     update_succeeded = False
-    held_back = False
     try:
         if not version_before:
             return {
@@ -3450,83 +3654,21 @@ def _run_ytdlp_self_update(config, source_tag, active_count_fn=None):
                 'error_code': 'active-version-unverified',
             }
         try:
-            atomic_copy_verified(YTDLP_PATH, stage_path)
+            release = resolve_ytdlp_release(config)
         except Exception as exc:  # noqa: BLE001
-            write_persistent_log(f'yt-dlp {source_tag} staging failed: {exc}')
+            write_persistent_log(f'yt-dlp {source_tag} update check failed: {exc}')
             return {
                 **base, 'ok': False,
-                'error': 'Could not stage yt-dlp beside the active executable.',
-                'error_code': 'staging-failed',
+                'error': f'Could not check for a yt-dlp update: {exc}',
+                'error_code': 'update-check-failed',
             }
 
-        try:
-            channel = str((config.get('YtDlpUpdateChannel', 'nightly') if config else 'nightly') or 'nightly').lower()
-        except Exception:
-            # reason: an unreadable channel setting falls back to the shipped default rather than blocking the update
-            channel = 'nightly'
-        if channel not in ('stable', 'nightly'):
-            channel = 'nightly'
-        # `--update-to <channel>@latest` both switches channel and updates,
-        # replacing the old plain `-U` (which was locked to whatever channel the
-        # binary shipped as — stable — and so lagged YouTube breakage). A pin
-        # names a release instead of the alias, and yt-dlp will move down to
-        # it as readily as up, which is what makes "roll back and stay there"
-        # work without a retained copy.
-        pinned_version = managed_binary_pin_for(config, 'yt-dlp')
-        target = pinned_version or 'latest'
-        update_args = [str(stage_path), '--update-to', f'{channel}@{target}']
-        try:
-            result = subprocess.run(
-                update_args,
-                capture_output=True,
-                text=True,
-                timeout=120,
-                creationflags=CREATE_NO_WINDOW,
-            )
-        except subprocess.TimeoutExpired:
-            write_persistent_log(
-                f'yt-dlp {source_tag} staged update timed out after 120 s.'
-            )
-            return {
-                **base, 'ok': False,
-                'error': 'yt-dlp -U timed out after 120 s',
-                'error_code': 'update-timeout',
-            }
-        except Exception as exc:  # noqa: BLE001
-            write_persistent_log(f'yt-dlp {source_tag} staged update error: {exc}')
-            return {
-                **base, 'ok': False,
-                'error': 'yt-dlp -U could not be launched. Check Astra Downloader logs for details.',
-                'error_code': 'update-launch-failed',
-            }
-
-        stdout = (result.stdout or '').strip()[:200]
-        stderr = (result.stderr or '').strip()[:200]
-        result_fields = {**base, 'exit_code': result.returncode, 'stdout': stdout, 'stderr': stderr}
-        if result.returncode != 0:
-            write_persistent_log(
-                f'yt-dlp {source_tag} staged update failed (exit {result.returncode}): '
-                f'{stderr or stdout}'
-            )
-            return {
-                **result_fields, 'ok': False,
-                'error': stderr or stdout or f'yt-dlp -U exited with code {result.returncode}',
-                'error_code': 'update-command-failed',
-            }
-
-        staged_version = _probe_ytdlp_binary(stage_path)
-        if not staged_version:
-            write_persistent_log(f'yt-dlp {source_tag} staged binary failed --version; active copy retained.')
-            return {
-                **result_fields, 'ok': False,
-                'error': 'Updated yt-dlp failed its staged --version check; the active copy was retained.',
-                'error_code': 'staged-version-unverified',
-            }
-
-        if staged_version == version_before:
+        on_folder_copy = bool(ytdlp_dist.owning_folder(_ytdlp_dist_root(), YTDLP_PATH))
+        if release['tag'] == version_before and on_folder_copy:
             mark_ytdlp_update_check(config)
             update_succeeded = True
-            rollback_version = _probe_ytdlp_binary(backup_path) if backup_path.exists() else ''
+            rollback_path = managed_binary_rollback_path('yt-dlp')
+            rollback_version = _probe_ytdlp_binary(rollback_path) if rollback_path.exists() else ''
             _write_update_state(
                 _ytdlp_update_state_path(), status='current',
                 active_version=version_before, rollback_version=rollback_version,
@@ -3536,60 +3678,40 @@ def _run_ytdlp_self_update(config, source_tag, active_count_fn=None):
                 f'yt-dlp {source_tag} update checked: active {version_before}; '
                 f'rollback {rollback_version or "not retained yet"}.'
             )
+            return {**base, 'ok': True, 'exit_code': 0, 'rollback_version': rollback_version}
+
+        try:
+            installed = install_ytdlp_runtime(config, release=release)
+        except Exception as exc:  # noqa: BLE001
+            write_persistent_log(f'yt-dlp {source_tag} update to {release["tag"]} failed: {exc}')
             return {
-                **result_fields, 'ok': True, 'exit_code': 0,
-                'version_after': version_before, 'rollback_version': rollback_version,
+                **base, 'ok': False,
+                'error': f'Could not install yt-dlp {release["tag"]}: {exc} The copy in use was kept.',
+                'error_code': 'install-failed',
             }
 
-        if _downloads_may_be_running_ytdlp(active_count_fn):
-            # 2026-12-18: a download started during the fetch, the swap hit
-            # "Access is denied", and the hour-long backoff that followed
-            # kept the old yt-dlp through the next idle moment.
-            held_back = True
-            write_persistent_log(
-                f'yt-dlp {source_tag} update to {staged_version} held back: a download '
-                f'started while it was fetched. Active copy {version_before} retained.'
-            )
-            return {
-                **result_fields, 'ok': False,
-                'error': _YTDLP_HELD_BACK_MESSAGE,
-                'error_code': 'deferred-busy',
-            }
-
-        rollback_digest = atomic_copy_verified(YTDLP_PATH, backup_path)
-        rollback_version = _probe_ytdlp_binary(backup_path)
-        if rollback_version != version_before:
-            raise RuntimeError('The retained yt-dlp backup failed its version check.')
-
-        staged_digest = _compute_sha256(stage_path)
-        if not staged_digest:
-            raise RuntimeError('The staged yt-dlp update could not be hashed.')
-        _durable_replace(stage_path, YTDLP_PATH)
         active_version = _probe_ytdlp_binary(YTDLP_PATH)
-        active_digest = _compute_sha256(YTDLP_PATH)
-        if active_version != staged_version or active_digest != staged_digest:
-            atomic_copy_verified(backup_path, YTDLP_PATH)
+        if active_version != installed['version']:
+            switch_ytdlp_to_previous()
             restored_version = _probe_ytdlp_binary(YTDLP_PATH)
-            restored_digest = _compute_sha256(YTDLP_PATH)
-            rollback_ok = restored_version == rollback_version and restored_digest == rollback_digest
-            status = 'rolled-back' if rollback_ok else 'rollback-failed'
+            rollback_ok = restored_version == version_before
             error_code = 'post-update-health-failed' if rollback_ok else 'rollback-verification-failed'
             _write_update_state(
-                _ytdlp_update_state_path(), status=status,
-                active_version=restored_version, rollback_version=rollback_version,
-                active_sha256=restored_digest or '', rollback_sha256=rollback_digest,
-                error_code=error_code,
+                _ytdlp_update_state_path(),
+                status='rolled-back' if rollback_ok else 'rollback-failed',
+                active_version=restored_version, rollback_version=installed['version'],
+                active_sha256=_compute_sha256(YTDLP_PATH) or '', error_code=error_code,
             )
             write_persistent_log(
-                f'yt-dlp {source_tag} activation failed; rollback {rollback_version} '
-                f'{"restored" if rollback_ok else "could not be verified"}.'
+                f'yt-dlp {source_tag} {installed["version"]} failed from its folder; '
+                f'{version_before} {"restored" if rollback_ok else "could not be verified"}.'
             )
             return {
-                **result_fields, 'ok': False, 'version_after': restored_version,
-                'rollback_version': rollback_version, 'rolled_back': rollback_ok,
+                **base, 'ok': False, 'version_after': restored_version,
+                'rollback_version': version_before, 'rolled_back': rollback_ok,
                 'error': (
-                    f'Updated yt-dlp failed post-update health; '
-                    f'{"restored " + rollback_version if rollback_ok else "automatic rollback could not be verified"}.'
+                    f'Updated yt-dlp failed its first run; '
+                    f'{"restored " + version_before if rollback_ok else "the previous copy could not be verified"}.'
                 ),
                 'error_code': error_code,
             }
@@ -3599,65 +3721,21 @@ def _run_ytdlp_self_update(config, source_tag, active_count_fn=None):
         _ytdlp_version_probe.prime(active_version)
         _write_update_state(
             _ytdlp_update_state_path(), status='active',
-            active_version=active_version, rollback_version=rollback_version,
-            active_sha256=active_digest, rollback_sha256=rollback_digest,
-            error_code='',
+            active_version=active_version, rollback_version=version_before,
+            active_sha256=_compute_sha256(YTDLP_PATH) or '', error_code='',
         )
         write_persistent_log(
             f'yt-dlp {source_tag} update active {active_version}; '
-            f'last-known-good rollback {rollback_version} retained.'
+            f'last-known-good rollback {version_before} retained.'
         )
         return {
-            **result_fields, 'ok': True, 'exit_code': 0,
-            'version_after': active_version, 'rollback_version': rollback_version,
-        }
-    except Exception as exc:  # noqa: BLE001
-        write_persistent_log(f'yt-dlp {source_tag} recoverable update failed: {exc}')
-        # A download that started after the last check above still holds
-        # yt-dlp.exe; that is the same hold-back, not a broken update.
-        held_back = isinstance(exc, PermissionError) and _downloads_may_be_running_ytdlp(active_count_fn)
-        restored = False
-        rollback_version = _probe_ytdlp_binary(backup_path) if backup_path.exists() else ''
-        active_version = _probe_ytdlp_binary(YTDLP_PATH) if YTDLP_PATH.exists() else ''
-        if rollback_version and active_version != version_before:
-            try:
-                atomic_copy_verified(backup_path, YTDLP_PATH)
-                active_version = _probe_ytdlp_binary(YTDLP_PATH)
-                restored = active_version == rollback_version
-            except Exception as restore_exc:  # noqa: BLE001
-                write_persistent_log(f'yt-dlp emergency rollback failed: {restore_exc}')
-        error_code = 'safe-activation-failed' if active_version == version_before or restored else 'rollback-verification-failed'
-        held_back = held_back and active_version == version_before
-        if held_back:
-            error_code = 'deferred-busy'
-        try:
-            _write_update_state(
-                _ytdlp_update_state_path(),
-                status='rolled-back' if restored else ('active' if active_version == version_before else 'rollback-failed'),
-                active_version=active_version, rollback_version=rollback_version,
-                error_code=error_code,
-            )
-        except Exception as state_exc:  # noqa: BLE001
-            write_persistent_log(f'Could not persist yt-dlp recovery state: {state_exc}')
-        return {
-            **base, 'ok': False, 'version_after': active_version,
-            'rollback_version': rollback_version, 'rolled_back': restored,
-            'error': _YTDLP_HELD_BACK_MESSAGE if held_back else (
-                'Could not safely install the yt-dlp update. '
-                + ('The last-known-good copy was restored.' if restored else 'The active copy was retained.')
-            ),
-            'error_code': error_code,
+            **base, 'ok': True, 'exit_code': 0,
+            'version_after': active_version, 'rollback_version': version_before,
         }
     finally:
-        if not update_succeeded and not held_back:
+        if not update_succeeded:
             mark_ytdlp_update_attempt(config, succeeded=False)
-        try:
-            stage_path.unlink(missing_ok=True)
-        except Exception:
-            # reason: update staging cleanup is best-effort after activation or rollback
-            pass
         _YTDLP_UPDATE_LOCK.release()
-
 
 def maybe_auto_update_ytdlp(config, active_count_fn=None, after_failure=False):
     """Background-run yt-dlp -U when more than a day has passed.
@@ -3673,12 +3751,9 @@ def maybe_auto_update_ytdlp(config, active_count_fn=None, after_failure=False):
     consults the live queue without coupling this function to the manager
     instance.
 
-    The update takes seconds to fetch, not a millisecond, and the queue-idle
-    trigger fires between downloads, so a new one starting meanwhile is
-    ordinary (2026-12-18). ``active_count_fn`` is therefore handed on to
-    ``_run_ytdlp_self_update``, which reads it again just before the swap and
-    holds the update back, without the failure backoff, when a download got
-    there first.
+    A download that starts while the update is fetched keeps the copy it
+    started with: the update goes into a new folder and only later spawns
+    use it.
 
     ``after_failure`` shortens the interval, because the fix for a site that
     changed is usually a yt-dlp build published since the last check.
@@ -3721,9 +3796,7 @@ def maybe_auto_update_ytdlp(config, active_count_fn=None, after_failure=False):
             return
 
     threading.Thread(
-        target=lambda: _run_ytdlp_self_update(
-            config, source_tag='auto', active_count_fn=active_count_fn,
-        ),
+        target=lambda: _run_ytdlp_self_update(config, source_tag='auto'),
         daemon=True,
     ).start()
 
@@ -7839,7 +7912,7 @@ def create_api(config, dl_manager, history, subscriptions=None):
         'SERVICE_API_VERSION': SERVICE_API_VERSION,
         'SERVICE_API_MINIMUM_CLIENT': SERVICE_API_MINIMUM_CLIENT,
         'SERVICE_ID': SERVICE_ID,
-        'YTDLP_PATH': YTDLP_PATH,
+        'YTDLP_PATH': lambda: YTDLP_PATH,
         '_folder_pick_q': _folder_pick_q,
         '_folder_picker_service': lambda: _folder_picker_service,
         '_run_companion_self_update': lambda *args, **kwargs: _run_companion_self_update(*args, **kwargs),
@@ -7926,9 +7999,7 @@ class SetupWorker(SetupWorkerCore):
                 'WHISPER_BIN_MIN_BYTES': lambda: WHISPER_BIN_MIN_BYTES,
                 'WHISPER_BIN_PATH': lambda: WHISPER_BIN_PATH,
                 'YTDLP_PATH': lambda: YTDLP_PATH,
-                'YTDLP_SHA256_ASSET': lambda: YTDLP_SHA256_ASSET,
-                'YTDLP_SHA256_URL': lambda: YTDLP_SHA256_URL,
-                'YTDLP_URL': lambda: YTDLP_URL,
+                'install_ytdlp_runtime': lambda **kwargs: _reinstall_ytdlp(config, **kwargs),
                 'download_file_atomic': lambda *args, **kwargs: download_file_atomic(*args, **kwargs),
                 'ensure_system_integrations': lambda *args, **kwargs: ensure_system_integrations(*args, **kwargs),
                 'extract_archive_executable_atomic': lambda *args, **kwargs: extract_archive_executable_atomic(*args, **kwargs),
@@ -7987,14 +8058,26 @@ def _start_managed_tool(args):
     return result.returncode, result.stdout or result.stderr
 
 
-def _reinstall_ytdlp():
-    # The updater swaps the same file, so the two take turns.
+def _reinstall_ytdlp(config=None, **kwargs):
+    """Install a fresh yt-dlp copy, taking turns with the updater."""
     if not _YTDLP_UPDATE_LOCK.acquire(timeout=120):
         raise RuntimeError('a yt-dlp update is still running')
     try:
-        SetupWorker()._install_ytdlp()
+        return install_ytdlp_runtime(config, **kwargs)
     finally:
         _YTDLP_UPDATE_LOCK.release()
+
+
+def _restore_tool_copy(source, destination):
+    """Put a kept tool copy back. A yt-dlp folder copy is switched to."""
+    if (
+        Path(destination) == Path(YTDLP_PATH)
+        and ytdlp_dist.has_pointer(_ytdlp_dist_root())
+    ):
+        with _YTDLP_UPDATE_LOCK:
+            switch_ytdlp_to_previous()
+        return
+    atomic_copy_verified(source, destination)
 
 
 def _managed_tool_changed(name):
@@ -8020,7 +8103,7 @@ def tool_maintainer():
                 },
                 'run_tool': lambda args: _start_managed_tool(args),
                 'rollback_path': lambda name: managed_binary_rollback_path(name),
-                'copy_verified': lambda *args: atomic_copy_verified(*args),
+                'copy_verified': lambda *args: _restore_tool_copy(*args),
                 'install_ytdlp': lambda: _reinstall_ytdlp(),
                 'install_ffmpeg': lambda **kwargs: SetupWorker()._install_ffmpeg(**kwargs),
                 'tool_changed': lambda name: _managed_tool_changed(name),
@@ -8142,9 +8225,10 @@ def _portable_state_paths(root=None):
     root_file_names = {
         Path(path).name for path in (
             CONFIG_PATH, HISTORY_PATH, DOWNLOAD_QUEUE_PATH, SUBSCRIPTIONS_PATH,
-            LOG_PATH, CRASH_LOG_PATH, YTDLP_PATH, FFMPEG_PATH, FFPROBE_PATH, ICON_PATH,
+            LOG_PATH, CRASH_LOG_PATH, FFMPEG_PATH, FFPROBE_PATH, ICON_PATH,
         )
     }
+    root_file_names.add(YTDLP_LEGACY_NAME)
     # Every Whisper model Settings offers, read from the model table. A user
     # who picked base has ggml-base-q5_1.bin (about 57 MiB) instead of, or
     # beside, tiny, and a model added to the table later is covered too.
@@ -8163,7 +8247,7 @@ def _portable_state_paths(root=None):
         )
     }
     root_dir_names.update({
-        'site-logins', 'download-temp',
+        'site-logins', 'download-temp', ytdlp_dist.DIST_DIRNAME,
         # The previous whisper.cpp runtime folder, kept for Roll back.
         _whisper_runtime_rollback_dir().name,
     })
@@ -9699,6 +9783,7 @@ def main():
         # the last exit cut short leaves its downloads behind.
         cleanup_update_scratch_files()
         sweep_whisper_setup_leftovers()
+        prune_ytdlp_copies()
         hold_install_lock()
 
     # Before the first window exists, and before the tray icon is created:

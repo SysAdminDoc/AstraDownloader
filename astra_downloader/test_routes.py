@@ -4224,16 +4224,51 @@ class UpdateYtdlpEndpointTests(unittest.TestCase):
         answers = list(values)
         return lambda: answers.pop(0) if len(answers) > 1 else answers[0]
 
-    def _update_fetches(self, old_payload, new_payload):
-        def probe(path, timeout=15):
-            payload = Path(path).read_bytes() if Path(path).exists() else b''
-            return '2026.04.01' if payload == old_payload else ('2026.05.10' if payload == new_payload else '')
+    @contextlib.contextmanager
+    def _release(self, *, version='2026.05.10', payload=b'new-ytdlp',
+                 expected_sha=None, download_error=None, probe=None):
+        """A yt-dlp release as GitHub would serve it, with the network stubbed.
 
-        def run_update(args, **_kwargs):
-            Path(args[0]).write_bytes(new_payload)
-            return subprocess.CompletedProcess(args=args, returncode=0, stdout='updated', stderr='')
+        The zip is a real one in yt-dlp_win.zip's layout, empty marker file
+        included, so unpacking and switching run for real.
+        """
+        folder = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, folder, True)
+        archive = folder / 'yt-dlp_win.zip'
+        with zipfile.ZipFile(archive, 'w') as bundle:
+            bundle.writestr('yt-dlp.exe', payload)
+            bundle.writestr('_internal/base_library.zip', b'library')
+            bundle.writestr('_internal/certifi/py.typed', b'')
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        seen = {'repos': [], 'downloads': []}
 
-        return probe, run_update
+        def latest(repo, timeout=15):
+            seen['repos'].append(repo)
+            return version
+
+        def download(url, path, **_kwargs):
+            seen['downloads'].append(url)
+            if download_error is not None:
+                raise download_error
+            shutil.copyfile(archive, path)
+            return path
+
+        def default_probe(path, timeout=15):
+            data = Path(path).read_bytes() if Path(path).is_file() else b''
+            return {b'old-ytdlp': '2026.04.01', b'new-ytdlp': '2026.05.10'}.get(data, '')
+
+        with mock.patch.object(ad, 'fetch_latest_ytdlp_tag', side_effect=latest), \
+                mock.patch.object(ad, '_fetch_small_text',
+                                  return_value='lockV2 yt-dlp/yt-dlp 2022.08.18.36 .+ Python 3\\.6\n'), \
+                mock.patch.object(ad, 'fetch_expected_sha256', return_value=expected_sha or digest), \
+                mock.patch.object(ad, 'download_file_atomic', side_effect=download), \
+                mock.patch.object(ad, '_probe_ytdlp_binary', side_effect=probe or default_probe), \
+                mock.patch.object(ad, 'YTDLP_PATH', ad.YTDLP_PATH):
+            yield seen
+
+    def _copies(self):
+        root = ad.INSTALL_DIR / 'yt-dlp'
+        return sorted(p.name for p in root.iterdir() if p.is_dir()) if root.is_dir() else []
 
     def test_unauthenticated_request_is_rejected(self):
         client = self._client()
@@ -4257,29 +4292,15 @@ class UpdateYtdlpEndpointTests(unittest.TestCase):
         self.assertFalse(body.get("ok"))
         self.assertEqual(body.get("inFlight"), 2)
         # Error must explain WHY the update is blocked so the popup
-        # can render an actionable status string. The phrase
-        # references the atomic-replace race documented in NF26.
+        # can render an actionable status string.
         self.assertIn("in flight", body["error"])
-        self.assertIn("atomically replaces", body["error"])
 
     def test_successful_self_update_returns_200_with_version_delta(self):
         client = self._client()
-        old_payload = b'old-ytdlp'
-        new_payload = b'new-ytdlp'
-
-        def probe(path, timeout=15):
-            payload = Path(path).read_bytes() if Path(path).exists() else b''
-            return '2026.04.01' if payload == old_payload else ('2026.05.10' if payload == new_payload else '')
-
-        def run_update(args, **_kwargs):
-            self.assertEqual(args[1], '--update-to')
-            self.assertEqual(args[2], 'nightly@latest')
-            Path(args[0]).write_bytes(new_payload)
-            return subprocess.CompletedProcess(args=args, returncode=0, stdout='updated', stderr='')
-
-        with mock.patch.object(ad, '_probe_ytdlp_binary', side_effect=probe), \
-             mock.patch.object(ad.subprocess, 'run', side_effect=run_update):
+        legacy = ad.YTDLP_PATH
+        with self._release() as seen:
             resp = client.post("/update-ytdlp", headers={"X-Auth-Token": self.TOKEN})
+            active = ad.YTDLP_PATH
 
         self.assertEqual(resp.status_code, 200)
         body = resp.get_json()
@@ -4288,38 +4309,39 @@ class UpdateYtdlpEndpointTests(unittest.TestCase):
         self.assertEqual(body.get("version_before"), '2026.04.01')
         self.assertEqual(body.get("version_after"), '2026.05.10')
         self.assertEqual(body.get("rollback_version"), '2026.04.01')
-        self.assertEqual(ad.YTDLP_PATH.read_bytes(), new_payload)
-        self.assertEqual((ad.INSTALL_DIR / ad.YTDLP_ROLLBACK_FILENAME).read_bytes(), old_payload)
         self.assertEqual(body.get("source"), 'manual')
+        self.assertEqual(seen['repos'], ['yt-dlp/yt-dlp-nightly-builds'])
+        self.assertTrue(seen['downloads'][0].endswith('/releases/download/2026.05.10/yt-dlp_win.zip'))
+        # The new release runs from a folder of its own; the copy in use
+        # before it is never written to and stays the rollback target.
+        root = ad.INSTALL_DIR / 'yt-dlp'
+        self.assertEqual(active.parent.parent, root)
+        self.assertEqual(active.read_bytes(), b'new-ytdlp')
+        self.assertTrue((active.parent / '_internal' / 'certifi' / 'py.typed').is_file())
+        self.assertEqual(legacy.read_bytes(), b'old-ytdlp')
+        self.assertEqual(self._copies(), [active.parent.name])
+        pointer = json.loads((root / 'active.json').read_text(encoding='utf-8'))
+        self.assertEqual(pointer, {'active': active.parent.name, 'previous': ''})
 
-    def test_nonzero_exit_returns_500_with_stderr(self):
+    def test_a_failed_download_returns_500_and_keeps_the_copy_in_use(self):
         client = self._client()
-        completed = subprocess.CompletedProcess(
-            args=[],
-            returncode=1,
-            stdout="",
-            stderr="Update failed: network unreachable",
-        )
-        with mock.patch.object(ad.subprocess, 'run', return_value=completed), \
-             mock.patch.object(ad, '_probe_ytdlp_binary', return_value='2026.04.01'):
+        legacy = ad.YTDLP_PATH
+        with self._release(download_error=RuntimeError('network unreachable')):
             resp = client.post("/update-ytdlp", headers={"X-Auth-Token": self.TOKEN})
+            self.assertEqual(ad.YTDLP_PATH, legacy)
 
         self.assertEqual(resp.status_code, 500)
         body = resp.get_json()
         self.assertFalse(body.get("ok"))
-        self.assertEqual(body.get("exit_code"), 1)
+        self.assertEqual(body.get("error_code"), 'install-failed')
         self.assertIn("network unreachable", body.get("error"))
-        # version_before == version_after on failure (no replacement happened).
         self.assertEqual(body.get("version_before"), body.get("version_after"))
+        self.assertEqual(self._copies(), [], 'a failed install leaves no half-unpacked folder')
 
     def test_failed_update_records_attempt_and_short_backoff(self):
         self._client()
         config = {"AutoUpdateYtDlp": True, "LastYtDlpUpdateCheck": ""}
-        completed = subprocess.CompletedProcess(
-            args=[], returncode=1, stdout="", stderr="offline",
-        )
-        with mock.patch.object(ad.subprocess, 'run', return_value=completed), \
-             mock.patch.object(ad, '_probe_ytdlp_binary', return_value='2026.04.01'):
+        with self._release(download_error=RuntimeError('offline')):
             result = ad._run_ytdlp_self_update(config, source_tag='unit-test')
 
         self.assertFalse(result['ok'])
@@ -4327,90 +4349,16 @@ class UpdateYtdlpEndpointTests(unittest.TestCase):
         self.assertTrue(config.get('LastYtDlpUpdateFailure'))
         self.assertFalse(ad.should_check_ytdlp_update(config))
 
-    def test_a_download_that_starts_mid_update_holds_the_swap_back_without_backoff(self):
-        # 2026-12-18: the queue was idle when the update began, a download
-        # started while it was fetched, and swapping yt-dlp.exe under it hit
-        # "Access is denied". The hour-long failure backoff then kept the old
-        # yt-dlp through the next idle moment.
-        self._client()
-        config = {"AutoUpdateYtDlp": True, "LastYtDlpUpdateCheck": ""}
-        probe, run_update = self._update_fetches(b'old-ytdlp', b'new-ytdlp')
-        with mock.patch.object(ad, '_probe_ytdlp_binary', side_effect=probe), \
-             mock.patch.object(ad.subprocess, 'run', side_effect=run_update):
-            result = ad._run_ytdlp_self_update(
-                config, source_tag='unit-test', active_count_fn=lambda: 1,
-            )
-
-        self.assertFalse(result['ok'])
-        self.assertEqual(result['error_code'], 'deferred-busy')
-        self.assertIn('Try again when downloads finish', result['error'])
-        self.assertEqual(ad.YTDLP_PATH.read_bytes(), b'old-ytdlp')
-        self.assertFalse((ad.INSTALL_DIR / ad.YTDLP_ROLLBACK_FILENAME).exists(),
-                         'a held-back update must not overwrite the rollback copy')
-        self.assertFalse(config.get('LastYtDlpUpdateFailure'))
-        self.assertTrue(ad.should_check_ytdlp_update(config),
-                        'the next idle moment must be free to apply the update')
-
-    def test_a_swap_refused_because_a_download_started_is_held_back_too(self):
-        # The download can also start after that last check, between the
-        # rollback copy and the swap. The refusal is the same hold-back.
-        self._client()
-        config = {"AutoUpdateYtDlp": True, "LastYtDlpUpdateCheck": ""}
-        probe, run_update = self._update_fetches(b'old-ytdlp', b'new-ytdlp')
-        denied = OSError(None, 'Access is denied.', None, 5)
-        with mock.patch.object(ad, '_probe_ytdlp_binary', side_effect=probe), \
-             mock.patch.object(ad.subprocess, 'run', side_effect=run_update), \
-             mock.patch.object(ad, '_durable_replace', side_effect=denied):
-            result = ad._run_ytdlp_self_update(
-                config, source_tag='unit-test', active_count_fn=self._counts(0, 1),
-            )
-
-        self.assertIsInstance(denied, PermissionError)
-        self.assertEqual(result['error_code'], 'deferred-busy')
-        self.assertEqual(ad.YTDLP_PATH.read_bytes(), b'old-ytdlp')
-        self.assertFalse(config.get('LastYtDlpUpdateFailure'))
-
-    def test_a_refused_swap_with_the_queue_idle_still_backs_off(self):
-        # Nothing to wait for, so this one is a real failure.
-        self._client()
-        config = {"AutoUpdateYtDlp": True, "LastYtDlpUpdateCheck": ""}
-        probe, run_update = self._update_fetches(b'old-ytdlp', b'new-ytdlp')
-        with mock.patch.object(ad, '_probe_ytdlp_binary', side_effect=probe), \
-             mock.patch.object(ad.subprocess, 'run', side_effect=run_update), \
-             mock.patch.object(ad, '_durable_replace',
-                               side_effect=OSError(None, 'Access is denied.', None, 5)):
-            result = ad._run_ytdlp_self_update(
-                config, source_tag='unit-test', active_count_fn=lambda: 0,
-            )
-
-        self.assertEqual(result['error_code'], 'safe-activation-failed')
-        self.assertTrue(config.get('LastYtDlpUpdateFailure'))
-
-    def test_the_endpoint_answers_409_when_a_download_holds_the_update_back(self):
-        client = self._client(in_flight=self._counts(0, 1))
-        probe, run_update = self._update_fetches(b'old-ytdlp', b'new-ytdlp')
-        with mock.patch.object(ad, '_probe_ytdlp_binary', side_effect=probe), \
-             mock.patch.object(ad.subprocess, 'run', side_effect=run_update):
-            resp = client.post("/update-ytdlp", headers={"X-Auth-Token": self.TOKEN})
-
-        self.assertEqual(resp.status_code, 409)
-        body = resp.get_json()
-        self.assertEqual(body.get("error_code"), 'deferred-busy')
-        self.assertEqual(ad.YTDLP_PATH.read_bytes(), b'old-ytdlp')
-
-    def test_subprocess_timeout_returns_500_with_timeout_error(self):
+    def test_a_zip_that_fails_its_checksum_is_never_unpacked(self):
         client = self._client()
-        with mock.patch.object(
-            ad.subprocess, 'run',
-            side_effect=subprocess.TimeoutExpired(cmd=['yt-dlp', '-U'], timeout=120),
-        ), mock.patch.object(ad, '_probe_ytdlp_binary', return_value='2026.04.01'):
+        legacy = ad.YTDLP_PATH
+        with self._release(expected_sha='0' * 64):
             resp = client.post("/update-ytdlp", headers={"X-Auth-Token": self.TOKEN})
+            self.assertEqual(ad.YTDLP_PATH, legacy)
 
         self.assertEqual(resp.status_code, 500)
-        body = resp.get_json()
-        self.assertFalse(body.get("ok"))
-        self.assertEqual(body.get("exit_code"), -1)
-        self.assertIn("timed out", body.get("error"))
+        self.assertEqual(resp.get_json()['error_code'], 'install-failed')
+        self.assertEqual(self._copies(), [])
 
     def test_cached_version_cannot_bypass_live_binary_probe(self):
         client = self._client()
@@ -4425,26 +4373,22 @@ class UpdateYtdlpEndpointTests(unittest.TestCase):
 
     def test_post_activation_failure_restores_verified_backup(self):
         client = self._client()
-        old_payload = b'old-ytdlp'
-        new_payload = b'new-ytdlp'
+        legacy = ad.YTDLP_PATH
 
         def probe(path, timeout=15):
             candidate = Path(path)
-            payload = candidate.read_bytes() if candidate.exists() else b''
-            if payload == old_payload:
+            payload = candidate.read_bytes() if candidate.is_file() else b''
+            if payload == b'old-ytdlp':
                 return '2026.04.01'
-            if payload == new_payload and candidate.name.startswith('.yt-dlp.update.'):
+            # The new copy runs while it is being checked, then fails once
+            # it is the active one.
+            if payload == b'new-ytdlp' and candidate.parent.name.startswith('.partial-'):
                 return '2026.05.10'
-            # The same updated bytes fail only after activation at the live path.
             return ''
 
-        def run_update(args, **_kwargs):
-            Path(args[0]).write_bytes(new_payload)
-            return subprocess.CompletedProcess(args=args, returncode=0, stdout='updated', stderr='')
-
-        with mock.patch.object(ad, '_probe_ytdlp_binary', side_effect=probe), \
-             mock.patch.object(ad.subprocess, 'run', side_effect=run_update):
+        with self._release(probe=probe):
             resp = client.post('/update-ytdlp', headers={'X-Auth-Token': self.TOKEN})
+            self.assertEqual(ad.YTDLP_PATH, legacy)
 
         self.assertEqual(resp.status_code, 500)
         body = resp.get_json()
@@ -4452,42 +4396,33 @@ class UpdateYtdlpEndpointTests(unittest.TestCase):
         self.assertTrue(body['rolled_back'])
         self.assertEqual(body['version_after'], '2026.04.01')
         self.assertEqual(body['rollback_version'], '2026.04.01')
-        self.assertEqual(ad.YTDLP_PATH.read_bytes(), old_payload)
+        self.assertEqual(legacy.read_bytes(), b'old-ytdlp')
         state = ad.read_update_recovery_status()['ytDlp']
         self.assertEqual(state['status'], 'rolled-back')
         self.assertEqual(state['activeVersion'], '2026.04.01')
 
     def test_staged_version_failure_never_replaces_live_binary(self):
         client = self._client()
-
-        def run_update(args, **_kwargs):
-            Path(args[0]).write_bytes(b'broken-update')
-            return subprocess.CompletedProcess(args=args, returncode=0, stdout='updated', stderr='')
-
-        def probe(path, timeout=15):
-            return '2026.04.01' if Path(path).read_bytes() == b'old-ytdlp' else ''
-
-        with mock.patch.object(ad, '_probe_ytdlp_binary', side_effect=probe), \
-             mock.patch.object(ad.subprocess, 'run', side_effect=run_update):
+        legacy = ad.YTDLP_PATH
+        with self._release(payload=b'broken-update'):
             resp = client.post('/update-ytdlp', headers={'X-Auth-Token': self.TOKEN})
+            self.assertEqual(ad.YTDLP_PATH, legacy)
 
         self.assertEqual(resp.status_code, 500)
-        self.assertEqual(resp.get_json()['error_code'], 'staged-version-unverified')
-        self.assertEqual(ad.YTDLP_PATH.read_bytes(), b'old-ytdlp')
+        self.assertEqual(resp.get_json()['error_code'], 'install-failed')
+        self.assertIn('no version', resp.get_json()['error'])
+        self.assertEqual(legacy.read_bytes(), b'old-ytdlp')
+        self.assertEqual(self._copies(), [])
 
     def test_shared_runner_returns_structured_dict(self):
-        # _run_ytdlp_self_update is the shared subprocess runner used
-        # by both the manual endpoint and the background auto-update
-        # path. Asserting the exact key set keeps the wire schema
-        # stable for the popup consumer.
+        # _run_ytdlp_self_update is the shared runner used by both the
+        # manual endpoint and the background auto-update path. Asserting
+        # the exact key set keeps the wire schema stable for the popup
+        # consumer.
         self._client()
         config = FakeConfig({"ServerToken": self.TOKEN, "LastYtDlpUpdateCheck": ""})
-        completed = subprocess.CompletedProcess(
-            args=[], returncode=0, stdout="ok", stderr="",
-        )
-        with mock.patch.object(ad.subprocess, 'run', return_value=completed), \
-             mock.patch.object(ad, '_probe_ytdlp_binary', return_value='2026.04.01'), \
-             mock.patch.object(ad, 'get_ytdlp_version', return_value='2026.04.01'):
+        with self._release(), \
+                mock.patch.object(ad, 'get_ytdlp_version', return_value='2026.04.01'):
             result = ad._run_ytdlp_self_update(config.data, source_tag='unit-test')
 
         for required in ('ok', 'exit_code', 'stdout', 'stderr',
@@ -4497,30 +4432,22 @@ class UpdateYtdlpEndpointTests(unittest.TestCase):
         self.assertEqual(result['source'], 'unit-test')
 
     def test_self_update_targets_configured_channel(self):
-        # v1.5.5: the updater must switch/track the configured channel via
-        # --update-to <channel>@latest instead of the old channel-locked -U.
+        # Each channel is its own release repository.
         self._client()
-        completed = subprocess.CompletedProcess(args=[], returncode=0, stdout="ok", stderr="")
-        captured = {}
-
-        def _capture(args, **kwargs):
-            captured['args'] = list(args)
-            return completed
-
-        cases = (("nightly", "nightly@latest"), ("stable", "stable@latest"), (None, "nightly@latest"))
+        cases = (
+            ("nightly", "yt-dlp/yt-dlp-nightly-builds"),
+            ("stable", "yt-dlp/yt-dlp"),
+            (None, "yt-dlp/yt-dlp-nightly-builds"),
+        )
         for channel, expected in cases:
             with self.subTest(channel=channel):
                 cfg = {"ServerToken": self.TOKEN, "LastYtDlpUpdateCheck": ""}
                 if channel is not None:
                     cfg["YtDlpUpdateChannel"] = channel
-                with mock.patch.object(ad.subprocess, 'run', side_effect=_capture), \
-                        mock.patch.object(ad, '_probe_ytdlp_binary', return_value='2026.04.01'), \
-                        mock.patch.object(ad, 'get_ytdlp_version', return_value='2026.04.01'):
+                with self._release(download_error=RuntimeError('stop here')) as seen:
                     ad._run_ytdlp_self_update(cfg, source_tag='unit-test')
-                self.assertIn('--update-to', captured['args'])
-                target = captured['args'][captured['args'].index('--update-to') + 1]
-                self.assertEqual(target, expected)
-                self.assertNotIn('-U', captured['args'])
+                self.assertEqual(seen['repos'], [expected])
+                self.assertIn(f'github.com/{expected}/releases/download/', seen['downloads'][0])
 
     def test_config_defaults_and_clamps_update_channel(self):
         import config as _config

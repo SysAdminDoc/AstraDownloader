@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -59,7 +60,17 @@ def managed_binary_path() -> str:
     local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
     if not local_app_data:
         return ""
-    return str(Path(local_app_data) / "AstraDownloader" / "yt-dlp.exe")
+    install_dir = Path(local_app_data) / "AstraDownloader"
+    # The app runs yt-dlp's unpacked build from the folder yt-dlp/active.json
+    # names. An install that hasn't moved to it yet has the onefile exe.
+    try:
+        pointer = json.loads((install_dir / "yt-dlp" / "active.json").read_text(encoding="utf-8"))
+        active = str(pointer.get("active") or "")
+    except (OSError, ValueError, AttributeError):
+        active = ""
+    if re.fullmatch(r"[0-9A-Za-z][0-9A-Za-z._-]{0,63}", active) and ".." not in active:
+        return str(install_dir / "yt-dlp" / active / "yt-dlp.exe")
+    return str(install_dir / "yt-dlp.exe")
 
 
 def uses_managed_binary() -> bool:

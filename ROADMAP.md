@@ -4,7 +4,7 @@ Actionable work only. Historical and completed roadmap material is archived in C
 
 ## Research-Driven Additions
 
-ID scheme: `AD-nn`, continue sequentially from the highest ID ever used, retired ones included (AD-186 as of 2026-12-31).
+ID scheme: `AD-nn`, continue sequentially from the highest ID ever used, retired ones included (AD-187 as of 2026-12-31).
 
 ### P0
 
@@ -17,11 +17,11 @@ ID scheme: `AD-nn`, continue sequentially from the highest ID ever used, retired
   Touches: no repo code unless the check fails. A Windows 10 22H2 or LTSC 2021 guest built the way the NVMe rig was (QEMU + WHPX, OVMF, unattended install, a SYSTEM agent task).
   Acceptance: on Windows 10 22H2, `AstraDownloader.exe --review-dir <new folder>` exits 0 with `"passed": true`, and the onedir build does the same. A failure becomes a P1 with the missing DLL or API named.
   Complexity: M
+- [ ] P2 | AD-187 | Run the unpacked yt-dlp under Smart App Control on a clean Windows 11 PC
+  Why: AD-184 moved Astra to `yt-dlp_win.zip`, whose `_internal` folder holds 119 `.pyd` and `.dll` files, most of them unsigned. Smart App Control judges each one as it loads, so a passing `--version` doesn't prove a download works. The onefile build loads the same files from a temp folder, so the exposure should match, but nobody has checked.
+  Evidence: Microsoft's Smart App Control testing guidance says it "evaluates binaries as it loads them". It can only be turned on during a clean Windows 11 install, and the test VMs on hand weren't installed with it.
+  Touches: no repo code unless the check fails. A Windows 11 guest installed clean with Smart App Control on, built the way the NVMe rig was (QEMU + WHPX).
+  Acceptance: with Smart App Control enforcing, a fresh Astra setup unpacks yt-dlp, a YouTube format check and a short download both finish, and the Code Integrity log shows no block for the yt-dlp folder. A block becomes a P1 that falls back to the onefile build.
+  Complexity: M
 
 ### P3
-- [ ] P3 | AD-184 | Run yt-dlp's onedir build to cut each spawn by about 0.7 seconds
-  Why: the onefile `yt-dlp.exe` unpacks itself on every start. On the build PC `--version` took 1,198 to 1,469 ms against 445 to 627 ms for `yt-dlp_win.zip` (three runs each, 2026-12-31), and Astra spawns yt-dlp for every probe, download and subscription scan.
-  Evidence: the timing above; yt-dlp's README lists `yt-dlp_win.zip` as "Unpackaged Windows (Win10+) x64 executable (no auto-update)"; yt-dlp-nightly-builds publishes the same zip. Today `--update-to` applies yt-dlp's `_update_spec` lock lines, and the zip has no updater, so Astra would have to read them itself.
-  Touches: `astra_downloader/astra_downloader.py` (`YTDLP_PATH`, `YTDLP_URL`, `YTDLP_SHA256_URL` lookup for the zip, `_run_ytdlp_self_update`, which relies on `--update-to`, the repair path that reuses the setup worker, the last-known-good copy), `astra_downloader/gui.py` `SetupWorkerCore._install_ytdlp` and `_download_verified_binary` (single-file installs today), `astra_downloader/self_repair.py` `ToolMaintainer`, the version probe in `astra_downloader/health.py`, `scripts/yt-dlp-smoke.py` (hard-codes `yt-dlp.exe`), `astra_downloader/test_health.py`, `astra_downloader/test_self_repair.py`, `astra_downloader/test_gui.py`.
-  Acceptance: a fresh install and a repair both unpack `yt-dlp_win.zip` into a new versioned folder after its SHA-256 matches `SHA2-256SUMS`, then switch over, so an update never writes into a folder a probe or download is using. The last-known-good folder is kept. The version choice honours `_update_spec` lock lines. Stable and nightly channels both work. On a clean Windows 11 VM with Smart App Control on, the unpacked tree loads. A format probe of a known video starts measurably faster than with the onefile build.
-  Complexity: L
