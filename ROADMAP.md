@@ -11,12 +11,6 @@ ID scheme: `AD-nn`, continue sequentially from the highest ID ever used, retired
 ### P1
 
 ### P2
-- [ ] P2 | AD-179 | Say "already downloaded" when a pasted link is in History
-  Why: History can already answer "have I got this?" through `/history?url=`, but the paste box never asks. Three other downloaders' users ask for this.
-  Evidence: `astra_downloader/config.py` `lookup_history_url` (normalized URL key, subscription archive included), served by `astra_downloader/routes.py` `hist` and covered in `test_routes.py`. It matches failed entries too, so a hit alone doesn't mean the file exists. One reviewer run measured about 16 ms of process time over 5,000 entries. NeoDLP #17, ytDownloader #713, ytdlnis #1546.
-  Touches: `astra_downloader/gui_download_page.py` and `astra_downloader/gui.py` (an inline note under the link field with **Open file** and **Show in folder**, built on `lookup_history_url` and limited to completed entries), `astra_downloader/test_gui.py`.
-  Acceptance: pasting a URL whose normalized form matches a completed History or archive entry shows an inline note with its date and both actions, with no dialog and without blocking Download. A failed or cancelled entry shows nothing. A batch paste of 50 links says how many are already downloaded and adds under 100 ms of process time against 5,000 entries.
-  Complexity: S
 - [ ] P2 | AD-180 | Move whisper.cpp to 1.9.6 and follow its new release layout
   Why: since v1.9.3 (2026-08-20) the `vX.Y.Z` tags carry no files, so `WHISPER_BIN_URL` can't point at any newer release. 1.9.5 also stopped `whisper-cli` exiting 0 when it can't decode the input or write the output.
   Evidence: v1.9.2 has 9 release assets and v1.9.3 through v1.9.6 (2026-11-23) have none, while prerelease `b` tags such as b5907 (2026-11-20) carry `whisper-bin-x64.zip`; PR #4080 merged 2026-09-28 and is in v1.9.5; `astra_downloader/astra_downloader.py` builds `/download/v{ver}/whisper-bin-x64.zip`.

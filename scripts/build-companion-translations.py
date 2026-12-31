@@ -826,6 +826,18 @@ CATALOGS = {
             "Abspielen",
         "Show in folder":
             "Im Ordner anzeigen",
+        "Open file":
+            "Datei öffnen",
+        "Already downloaded":
+            "Bereits heruntergeladen",
+        "Already downloaded.":
+            "Bereits heruntergeladen.",
+        "Already downloaded on {date}.":
+            "Bereits am {date} heruntergeladen.",
+        "One of these {total} links is already downloaded.":
+            "Einer dieser {total} Links ist bereits heruntergeladen.",
+        "{count} of these {total} links are already downloaded.":
+            "{count} dieser {total} Links sind bereits heruntergeladen.",
         "Delete file":
             "Datei löschen",
         "Moved to the Recycle Bin.":

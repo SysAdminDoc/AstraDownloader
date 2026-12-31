@@ -18,6 +18,7 @@ repository's git log.
 - A fresh install opens on a short privacy page before anything is copied. It says what Astra contacts on its own and has two switches, one for the app update check and one for automatic yt-dlp updates. Closing the window there cancels setup.
 - Silent installs take `--no-update-check` and `--no-ytdlp-updates` after `--install`. Both are saved before Astra starts for the first time.
 - When a browser extension Astra hasn't seen before connects, a notification names it. Clicking it opens the Browser extension page, which now lists the extensions that paired this session under **Recently connected**, each with a **Remove** button.
+- Pasting a link you already downloaded shows a note under the link field with the date, plus **Open file** and **Show in folder**. It never stops you from downloading again. Paste several links and it says how many of them you already have. Only finished downloads count, so a failed or cancelled one shows nothing.
 
 ### Changed
 

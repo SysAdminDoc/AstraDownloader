@@ -5106,6 +5106,44 @@ class SettingsNavigationTests(unittest.TestCase):
         window._reload_settings_form()
         self.assertFalse(any(box.isChecked() for box in window.cfg_sb_categories.values()))
 
+    def test_a_pasted_link_already_in_history_gets_a_note_not_a_block(self):
+        _get_qapp_or_skip(self)
+        window = self._window(FakeConfig({}))
+        history = FakeHistory()
+        with tempfile.TemporaryDirectory() as tmp:
+            media = Path(tmp) / "clip.mp4"
+            media.write_bytes(b"x")
+            history.entries = [
+                {"url": "https://example.com/watch?v=done", "status": "complete",
+                 "date": "2026-12-20 08:15", "filename": str(media)},
+                {"url": "https://example.com/watch?v=broke", "status": "failed",
+                 "date": "2026-12-21 08:15", "filename": ""},
+            ]
+            window.history_mgr = history
+            note = window.quick_download_history_note
+
+            window.quick_download_url.setText("https://example.com/watch?v=done")
+            window._render_history_match()
+            self.assertFalse(note.isHidden())
+            self.assertIn("2026-12-20", window.quick_download_history_text.text())
+            self.assertFalse(window.btn_history_open_file.isHidden())
+            self.assertTrue(window.btn_history_open_file.isEnabled())
+            self.assertFalse(window.btn_history_show_folder.isHidden())
+            self.assertTrue(window.btn_quick_download.isEnabled())
+
+            window.quick_download_url.setText("https://example.com/watch?v=broke")
+            window._render_history_match()
+            self.assertTrue(note.isHidden())
+
+            window.quick_download_url.setText(
+                "https://example.com/watch?v=done https://example.com/watch?v=broke "
+                "https://example.com/watch?v=new")
+            window._render_history_match()
+            self.assertFalse(note.isHidden())
+            self.assertEqual(window.quick_download_history_text.text(),
+                             "One of these 3 links is already downloaded.")
+            self.assertTrue(window.btn_history_open_file.isHidden())
+
     def test_a_new_extension_is_named_once_and_its_page_entry_removes_it(self):
         _get_qapp_or_skip(self)
         connections = ad.ExtensionConnections()

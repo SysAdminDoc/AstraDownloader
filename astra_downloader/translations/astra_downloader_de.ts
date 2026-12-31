@@ -1459,6 +1459,22 @@
       <translation>Starten ausstehender Downloads pausieren. Bereits laufende Downloads werden fortgesetzt.</translation>
     </message>
     <message>
+      <source>Already downloaded on {date}.</source>
+      <translation>Bereits am {date} heruntergeladen.</translation>
+    </message>
+    <message>
+      <source>Already downloaded.</source>
+      <translation>Bereits heruntergeladen.</translation>
+    </message>
+    <message>
+      <source>One of these {total} links is already downloaded.</source>
+      <translation>Einer dieser {total} Links ist bereits heruntergeladen.</translation>
+    </message>
+    <message>
+      <source>{count} of these {total} links are already downloaded.</source>
+      <translation>{count} dieser {total} Links sind bereits heruntergeladen.</translation>
+    </message>
+    <message>
       <source>The saved-from date needs to be YYYY-MM-DD, so it is not being used.</source>
       <translation>Das Datum „gespeichert ab“ muss das Format JJJJ-MM-TT haben und wird nicht verwendet.</translation>
     </message>
@@ -2467,6 +2483,10 @@
       <translation>Erweiterungskopplung öffnen</translation>
     </message>
     <message>
+      <source>Open file</source>
+      <translation>Datei öffnen</translation>
+    </message>
+    <message>
       <source>From link</source>
       <translation>Aus Link</translation>
     </message>
@@ -2545,6 +2565,10 @@
     <message>
       <source>Link summary</source>
       <translation>Link-Übersicht</translation>
+    </message>
+    <message>
+      <source>Already downloaded</source>
+      <translation>Bereits heruntergeladen</translation>
     </message>
     <message>
       <source>One-link video password</source>

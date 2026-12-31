@@ -1767,6 +1767,30 @@ class ApiSecurityTests(unittest.TestCase):
         self.assertEqual(lookup["count"], 1)
         self.assertTrue(lookup["found"])
 
+    def test_the_paste_index_keeps_completed_rows_and_checks_50_links_fast(self):
+        entries = ad.sanitize_history_entries(
+            [{"id": f"d{n}", "url": f"https://example.com/watch?v={n}", "title": str(n),
+              "status": "complete", "date": "2026-12-01 10:00"} for n in range(5000)]
+            + [{"id": "f", "url": "https://example.com/watch?v=failed", "status": "failed",
+                "date": "2026-12-30 10:00"},
+               {"id": "c", "url": "https://example.com/watch?v=gone", "status": "cancelled",
+                "date": "2026-12-30 10:00"},
+               {"id": "new", "url": "HTTPS://EXAMPLE.COM/watch?v=7", "status": "complete",
+                "date": "2026-12-31 09:00"}],
+            limit=10000,
+        )
+        self.assertEqual(len(entries), 5003)
+        urls = [f"https://example.com/watch?v={n}" for n in range(0, 100, 2)]
+        started = time.process_time()
+        index = ad.history_url_index(entries)
+        found = [index.get(ad.history_url_key(url)) for url in urls]
+        elapsed = time.process_time() - started
+        self.assertLess(elapsed, 0.1)
+        self.assertEqual(sum(1 for entry in found if entry), 50)
+        self.assertNotIn(ad.history_url_key("https://example.com/watch?v=failed"), index)
+        self.assertNotIn(ad.history_url_key("https://example.com/watch?v=gone"), index)
+        self.assertEqual(index[ad.history_url_key("https://example.com/watch?v=7")]["id"], "new")
+
     def test_history_archive_row_is_deduplicated_when_download_history_has_url(self):
         url = "https://example.com/watch?v=same"
         entries = ad.sanitize_history_entries([{

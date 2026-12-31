@@ -165,6 +165,24 @@ class DownloadPageMixin:
         self.quick_download_probe_summary.hide()
         quick_layout.addWidget(self.quick_download_probe_summary)
         self.quick_download_url.textChanged.connect(self._render_probe_summary)
+        # A pasted link History already has as complete. Informational only:
+        # Download stays available, since a second copy can be what's wanted.
+        self.quick_download_history_note = QWidget()
+        history_row = QHBoxLayout(self.quick_download_history_note)
+        history_row.setContentsMargins(0, 0, 0, 0)
+        history_row.setSpacing(10)
+        self.quick_download_history_text = make_label("", "fieldHint", word_wrap=True, status=True)
+        self.quick_download_history_text.setAccessibleName(tr("Already downloaded"))
+        history_row.addWidget(self.quick_download_history_text, 1)
+        self.btn_history_open_file = self._make_tool_button("Open file", "ghost")
+        self.btn_history_open_file.clicked.connect(self._open_history_match_file)
+        history_row.addWidget(self.btn_history_open_file)
+        self.btn_history_show_folder = self._make_tool_button("Show in folder", "ghost")
+        self.btn_history_show_folder.clicked.connect(self._show_history_match_folder)
+        history_row.addWidget(self.btn_history_show_folder)
+        self.quick_download_history_note.hide()
+        quick_layout.addWidget(self.quick_download_history_note)
+        self.quick_download_url.textChanged.connect(self._schedule_history_match)
 
         # Keep the landing state focused on the link and output choice. The
         # password, clipping, and custom-name controls are valuable, but they

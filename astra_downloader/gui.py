@@ -981,6 +981,8 @@ _REQUIRED_MAIN_WINDOW_DEPENDENCIES = frozenset({
     'SPONSORBLOCK_CATEGORIES',
     'quarantined_state_files',
     'query_history_entries',
+    'history_url_index',
+    'history_url_key',
     'reset_deno_runtime_cache',
     'reset_ffmpeg_capabilities_cache',
     'restore_quarantined_file',
@@ -5812,22 +5814,23 @@ class MainWindowCore(
 
         self._reconcile_download_list(active, pending, recent)
 
-    def _history_query(self, *, entries=None, offset=None, limit=None):
-        archive_entries = None
+    def _history_archive_entries(self):
         manager = self._subscription_manager()
         archive_reader = None
         if manager is not None:
             # Prefer the scalar projection: the full archive_entries() deep
             # copy is a multi-megabyte, lock-held operation at the 20k cap.
             archive_reader = getattr(manager, "archive_history_view", None)                 or getattr(manager, "archive_entries", None)
-        if callable(archive_reader):
-            try:
-                archive_entries = archive_reader()
-            except Exception:
-                # A broken subscription state must not turn an otherwise
-                # readable download history into an empty error page.
-                # reason: a broken subscription state must not turn a readable download history into an empty error page
-                archive_entries = None
+        if not callable(archive_reader):
+            return None
+        try:
+            return archive_reader()
+        except Exception:
+            # reason: a broken subscription state must not turn a readable download history into an empty error page
+            return None
+
+    def _history_query(self, *, entries=None, offset=None, limit=None):
+        archive_entries = self._history_archive_entries()
         return self._dependencies['query_history_entries'](
             self.history_mgr.load() if entries is None else entries,
             query=self.history_search.text(),
@@ -5840,6 +5843,96 @@ class MainWindowCore(
             limit=self._history_page_size if limit is None else limit,
             archive_entries=archive_entries,
         )
+
+    def _history_url_index(self):
+        """Completed History and archive rows by URL, rebuilt only on change.
+
+        Reading History parses and sanitizes the whole file, so the index is
+        kept until the file or the archive counts change.
+        """
+        revision_reader = getattr(self.history_mgr, "revision", None)
+        history_revision = revision_reader() if callable(revision_reader) else None
+        manager = self._subscription_manager()
+        summary_reader = getattr(manager, "archive_summary", None)
+        try:
+            archive_summary = summary_reader() if callable(summary_reader) else None
+        except Exception:
+            # reason: an unreadable archive just means no cache key, so rebuild
+            archive_summary = None
+        revision = (
+            history_revision,
+            tuple(sorted(archive_summary.items())) if isinstance(archive_summary, dict) else None,
+        )
+        cached = getattr(self, "_history_url_index_cache", None)
+        if history_revision is not None and cached is not None and cached[0] == revision:
+            return cached[1]
+        index = self._dependencies["history_url_index"](
+            self.history_mgr.load(), archive_entries=self._history_archive_entries(),
+        )
+        self._history_url_index_cache = (revision, index)
+        return index
+
+    def _schedule_history_match(self, *_args):
+        timer = getattr(self, "_history_match_timer", None)
+        if timer is None:
+            timer = QTimer(self)
+            timer.setSingleShot(True)
+            timer.setInterval(250)
+            timer.timeout.connect(self._render_history_match)
+            self._history_match_timer = timer
+        timer.start()
+
+    def _render_history_match(self):
+        """Say under the link field when a pasted link was downloaded before.
+
+        Only completed rows count. The note never blocks Download.
+        """
+        note = getattr(self, "quick_download_history_note", None)
+        if note is None:
+            return
+        urls = [token for token in self.quick_download_url.text().split() if "://" in token]
+        self._history_match_file = ""
+        found = []
+        if urls:
+            try:
+                index = self._history_url_index()
+            except Exception as error:  # noqa: BLE001
+                self._append_log(f"Could not check History for the pasted link: {error}")
+                index = {}
+            key = self._dependencies["history_url_key"]
+            found = [entry for entry in (index.get(key(url)) for url in urls) if entry]
+        if not found:
+            note.hide()
+            return
+        if len(urls) == 1:
+            entry = found[0]
+            date = str(entry.get("date") or "")[:10]
+            text = (tr_format("Already downloaded on {date}.", date=date) if date
+                    else tr("Already downloaded."))
+            self._history_match_file = str(entry.get("filename") or "")
+        elif len(found) == 1:
+            text = tr_format("One of these {total} links is already downloaded.", total=len(urls))
+        else:
+            text = tr_format(
+                "{count} of these {total} links are already downloaded.",
+                count=len(found), total=len(urls),
+            )
+        self.quick_download_history_text.setText(text)
+        has_file = bool(self._history_match_file)
+        self.btn_history_open_file.setVisible(has_file)
+        self.btn_history_show_folder.setVisible(has_file)
+        self.btn_history_open_file.setEnabled(has_file and Path(self._history_match_file).is_file())
+        note.show()
+
+    def _open_history_match_file(self):
+        path = getattr(self, "_history_match_file", "")
+        if path:
+            self._play_download(path)
+
+    def _show_history_match_folder(self):
+        path = getattr(self, "_history_match_file", "")
+        if path:
+            self._show_download_location(path)
 
     def _history_retention_limit(self):
         reader = getattr(self.history_mgr, "retention_limit", None)

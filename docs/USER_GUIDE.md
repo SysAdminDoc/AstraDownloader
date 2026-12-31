@@ -4,7 +4,7 @@
 
 ## Choose files, not command-line options
 
-Paste one link in Download, or paste a whitespace-separated batch. The app probes a single link so the quality picker can reflect its available formats. A probe can fail even when a different site works; read the error before retrying.
+Paste one link in Download, or paste a whitespace-separated batch. The app probes a single link so the quality picker can reflect its available formats. A probe can fail even when a different site works, so read the error before retrying. If History already has a finished download of that link, a note under the field gives its date with **Open file** and **Show in folder**. Download still works as usual.
 
 Video output supports MP4, MKV and WebM. MP4 prefers H.264 with AAC for compatibility. Audio choices include MP3, M4A, Opus, FLAC and WAV. Codec and frame-rate preferences order formats the source actually provides; they aren't an upscaler.
 

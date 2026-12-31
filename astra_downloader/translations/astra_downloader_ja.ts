@@ -1459,6 +1459,22 @@
       <translation>Pause starting pending downloads. Downloads already running will continue.</translation>
     </message>
     <message>
+      <source>Already downloaded on {date}.</source>
+      <translation>Already downloaded on {date}.</translation>
+    </message>
+    <message>
+      <source>Already downloaded.</source>
+      <translation>Already downloaded.</translation>
+    </message>
+    <message>
+      <source>One of these {total} links is already downloaded.</source>
+      <translation>One of these {total} links is already downloaded.</translation>
+    </message>
+    <message>
+      <source>{count} of these {total} links are already downloaded.</source>
+      <translation>{count} of these {total} links are already downloaded.</translation>
+    </message>
+    <message>
       <source>The saved-from date needs to be YYYY-MM-DD, so it is not being used.</source>
       <translation>The saved-from date needs to be YYYY-MM-DD, so it is not being used.</translation>
     </message>
@@ -2467,6 +2483,10 @@
       <translation>Open extension pairing</translation>
     </message>
     <message>
+      <source>Open file</source>
+      <translation>Open file</translation>
+    </message>
+    <message>
       <source>From link</source>
       <translation>From link</translation>
     </message>
@@ -2545,6 +2565,10 @@
     <message>
       <source>Link summary</source>
       <translation>Link summary</translation>
+    </message>
+    <message>
+      <source>Already downloaded</source>
+      <translation>Already downloaded</translation>
     </message>
     <message>
       <source>One-link video password</source>

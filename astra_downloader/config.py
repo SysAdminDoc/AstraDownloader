@@ -83,7 +83,7 @@ __all__ = (
     "write_persistent_log", "get_recent_log_entries", "log_crash",
     "atomic_write_json", "download_file_atomic", "load_json_file",
     "backup_corrupt_file", "sanitize_history_entries", "query_history_entries",
-    "lookup_history_url",
+    "lookup_history_url", "history_url_index", "history_url_key",
     "quarantined_state_files", "restore_quarantined_file",
     "record_quarantined_file", "forget_quarantined_file",
     "verify_file_sha256", "fetch_expected_sha256", "cleanup_stale_cookie_jars",
@@ -127,6 +127,7 @@ _OWNED_EXPORTS = {
     "default_download_path",
     "ConfigStore", "HistoryStore", "DurableUndoStore", "atomic_write_json", "load_json_file",
     "backup_corrupt_file", "sanitize_history_entries", "lookup_history_url",
+    "history_url_index", "history_url_key",
     "quarantined_state_files", "restore_quarantined_file",
     "record_quarantined_file", "forget_quarantined_file",
     "DOWNLOAD_REQUEST_ALLOWED_FIELDS", "DOWNLOAD_REQUEST_FORBIDDEN_YTDLP_ARG_FIELDS",
@@ -3619,6 +3620,31 @@ def lookup_history_url(entries, url, *, archive_entries=None):
     }
 
 
+def history_url_key(value):
+    """The key History matches URLs on (scheme and host lowercased)."""
+    return _history_url_key(value)
+
+
+def history_url_index(entries, *, archive_entries=None):
+    """Completed History and archive rows by URL key, the newest kept.
+
+    Built once, so checking a paste of many links costs one pass over History
+    rather than one per link. Failed and cancelled rows are left out: a hit
+    has to mean the file was delivered.
+    """
+    index = {}
+    for entry in _history_entries_with_archive(entries, archive_entries):
+        if not isinstance(entry, dict) or entry.get("status") != "complete":
+            continue
+        key = _history_url_key(entry.get("url"))
+        if not key:
+            continue
+        previous = index.get(key)
+        if previous is None or str(entry.get("date") or "") >= str(previous.get("date") or ""):
+            index[key] = entry
+    return index
+
+
 def normalize_history_date(value):
     """Return one history date bound in the form the rows are stored in.
 
@@ -4010,6 +4036,14 @@ class HistoryStore:
 
     def _resolve_path(self):
         return self._path() if callable(self._path) else self._path
+
+    def revision(self):
+        """A cheap token that changes whenever the history file does, or None."""
+        try:
+            stat = Path(self._resolve_path()).stat()
+        except (OSError, TypeError, ValueError):
+            return None
+        return stat.st_mtime_ns, stat.st_size
 
     def retention_limit(self):
         """Return the current effective cap, including live config changes."""
