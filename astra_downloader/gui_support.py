@@ -388,6 +388,7 @@ _ICON_MATCHERS = (
         word in key for word in ("regenerate", "reinstall", "update", "retry")
     )),
     ("reveal", lambda key: "reveal" in key),
+    ("openfile", lambda key: key == "open file"),
     ("diagnostic", lambda key: "diagnostic" in key),
     ("updown", lambda key: key in ("up", "down")),
     ("prevnext", lambda key: "previous" in key or "next" in key),
@@ -515,6 +516,19 @@ def _paint_line_icon(painter, glyph):
     elif glyph == "reveal":
         painter.drawEllipse(2, 5, 14, 8)
         painter.drawEllipse(7, 7, 4, 4)
+    elif glyph == "openfile":
+        # A page with its corner turned down and a play mark: open the
+        # file itself, where the folder button shows where it is.
+        painter.drawLine(4, 2, 11, 2)
+        painter.drawLine(11, 2, 14, 5)
+        painter.drawLine(14, 5, 14, 16)
+        painter.drawLine(14, 16, 4, 16)
+        painter.drawLine(4, 16, 4, 2)
+        painter.drawLine(11, 2, 11, 5)
+        painter.drawLine(11, 5, 14, 5)
+        painter.drawLine(7, 8, 7, 13)
+        painter.drawLine(7, 8, 11, 10)
+        painter.drawLine(7, 13, 11, 10)
     elif glyph == "diagnostic":
         painter.drawRoundedRect(3, 2, 12, 14, 1, 1)
         painter.drawLine(6, 6, 12, 6)
