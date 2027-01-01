@@ -136,7 +136,7 @@
     {
       "key": "ffmpeg",
       "name": "FFmpeg GPL build",
-      "version": "master-2026-12-22T204018Z",
+      "version": "master-2026-12-31T212025Z",
       "licenseExpression": "GPL-3.0-or-later",
       "licenseReviewed": true,
       "decision": "approved",
@@ -147,8 +147,8 @@
       "obligations": [
         "Record the resolved build version and SHA-256, identify the exact configured license, retain notices, and provide corresponding source for the distributed GPL build."
       ],
-      "sha256": "51ae6b6504f94d19d21c76995dfa990866bd145bd95789ef24ec46aca8bcbf21",
-      "approvalEvidence": "Resolved at staging from the publisher's own checksum sidecar: ffmpeg-master-latest-win64-gpl.zip at master-2026-12-22T204018Z is SHA-256 51ae6b6504f94d19d21c76995dfa990866bd145bd95789ef24ec46aca8bcbf21, read from https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/checksums.sha256. The application downloads the same rolling alias and verifies it against the same sidecar before use, so the reviewed bytes and the shipped bytes are the same check. A dated pin was examined and rejected: FFmpeg-Builds prunes its dated tags, which would break first-run setup once the pin aged out."
+      "sha256": "60e3cdbd86a69366375eb5933d55ab4b253600021a916b2aaf2a5d3e8dc9990a",
+      "approvalEvidence": "Resolved at staging from the publisher's own checksum sidecar: ffmpeg-master-latest-win64-gpl.zip at master-2026-12-31T212025Z is SHA-256 60e3cdbd86a69366375eb5933d55ab4b253600021a916b2aaf2a5d3e8dc9990a, read from https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/checksums.sha256. The application downloads the same rolling alias and verifies it against the same sidecar before use, so the reviewed bytes and the shipped bytes are the same check. A dated pin was examined and rejected: FFmpeg-Builds prunes its dated tags, which would break first-run setup once the pin aged out."
     },
     {
       "key": "deno",
