@@ -1213,8 +1213,6 @@ CATALOGS = {
             "Fehler kopieren",
         "Install yt-dlp before checking for updates.":
             "Installieren Sie yt-dlp, bevor Sie nach Updates suchen.",
-        "Wait for active downloads to finish before updating yt-dlp.":
-            "Warten Sie, bis aktive Downloads abgeschlossen sind, bevor Sie yt-dlp aktualisieren.",
         "Setup is already running.":
             "Die Einrichtung läuft bereits.",
         "Wait for active downloads to finish before refreshing ffmpeg.":

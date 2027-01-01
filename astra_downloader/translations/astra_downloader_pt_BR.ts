@@ -915,10 +915,6 @@
       <translation>Install yt-dlp before checking for updates.</translation>
     </message>
     <message>
-      <source>Wait for active downloads to finish before updating yt-dlp.</source>
-      <translation>Wait for active downloads to finish before updating yt-dlp.</translation>
-    </message>
-    <message>
       <source>Checking…</source>
       <translation>Checking…</translation>
     </message>
