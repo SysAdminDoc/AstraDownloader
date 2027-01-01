@@ -5802,6 +5802,11 @@ class DownloadManagerCore:
             if space_failure:
                 return None, DownloadStartError(space_failure)
         title = self._dependencies['clean_text'](title, None, 500) or None
+        if not title and isinstance(summary, dict):
+            # The picker's format probe already named the video. Without
+            # this a pasted link's card read "Preparing download" until it
+            # finished and History kept "Unknown".
+            title = self._dependencies['clean_text'](summary.get('title'), None, 500) or None
         referer, _ = self._dependencies['normalize_url'](referer) if referer else (None, None)
         subscription_id = self._dependencies['clean_text'](subscription_id, '', 120) or None
         archive_key = self._dependencies['clean_text'](archive_key, '', 430) or None
@@ -6087,6 +6092,16 @@ class DownloadManagerCore:
                     # reason: yt-dlp occasionally emits a malformed JSON line on
                     # extractor exit. Fall through to MDLP.
                     pass
+            if line.startswith('MDLP_TITLE '):
+                try:
+                    title = json.loads(line[len('MDLP_TITLE '):])
+                except Exception:
+                    # reason: a malformed line keeps the placeholder title
+                    title = None
+                if isinstance(title, str) and title.strip() and dl.title in ('', 'Unknown'):
+                    dl.title = title.strip()[:500]
+                    self.progress_updated.emit()
+                continue
             if line.startswith('MDLP_HEIGHT '):
                 try:
                     height = json.loads(line[len('MDLP_HEIGHT '):])
@@ -7204,6 +7219,10 @@ class DownloadManagerCore:
                 'download:MDLP %(progress._percent_str)s %(progress._speed_str)s %(progress._eta_str)s',
                 '--progress-template',
                 'download:MDLP_JSON %(progress)j',
+                # The title for a download queued without one (a pasted link,
+                # an API call). fulltitle skips the filename character
+                # replacement applied to title above.
+                '--print', 'before_dl:MDLP_TITLE %(fulltitle,title)j',
                 '--print', 'after_move:MDLP_FILEPATH %(filepath)j',
                 # The height that was actually written, not the one that was
                 # asked for. A subscription that only re-fetches on a strict

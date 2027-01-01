@@ -5216,6 +5216,18 @@ class MediaSourcePolicyTests(unittest.TestCase):
         self.assertIn("400 MiB short", str(error))
         self.assertEqual(manager.downloads, {})
 
+    def test_start_download_takes_the_title_from_the_format_probe(self):
+        with tempfile.TemporaryDirectory() as tmpdir:
+            config = FakeConfig({"DownloadPath": tmpdir, "AudioDownloadPath": tmpdir})
+            manager = ad.DownloadManager(config, FakeHistory())
+            manager.pause_intake()
+            dl_id, error = manager.start_download(
+                url="https://example.com/video",
+                format_summary={"title": "Me at the zoo", "formats": []},
+            )
+            self.assertIsNone(error)
+            self.assertEqual(manager.downloads[dl_id].title, "Me at the zoo")
+
     def test_auth_recovery_clears_the_previous_run_filename(self):
         with tempfile.TemporaryDirectory() as tmpdir:
             config = FakeConfig({"DownloadPath": tmpdir, "AudioDownloadPath": tmpdir})
@@ -5374,6 +5386,23 @@ class AnySiteDownloadArgvTests(unittest.TestCase):
             argv[argv.index("after_move:MDLP_DURATION %(duration)j") - 1],
             "--print",
         )
+
+    def test_yt_dlp_names_a_download_queued_without_a_title(self):
+        argv = self._argv_for("https://example.com/video", with_cookies=False)
+        self.assertIn("before_dl:MDLP_TITLE %(fulltitle,title)j", argv)
+        manager = ad.DownloadManager(FakeConfig(), FakeHistory())
+        download = ad.Download("dl_title", "https://example.com/video")
+        download.status = "downloading"
+
+        class Proc:
+            stdout = iter(['MDLP_TITLE "Me at the zoo: part 1"\n'])
+
+        manager._consume_ytdlp_output(download, Proc(), {"at": 0.0})
+        self.assertEqual(download.title, "Me at the zoo: part 1")
+        named = ad.Download("dl_named", "https://example.com/video", title="From the page")
+        named.status = "downloading"
+        manager._consume_ytdlp_output(named, Proc(), {"at": 0.0})
+        self.assertEqual(named.title, "From the page")
 
     def test_a_subscription_template_outranks_the_global_one(self):
         # One feed can land in its own folder shape while every other
