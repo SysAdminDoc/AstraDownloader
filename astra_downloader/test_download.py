@@ -2981,59 +2981,80 @@ class SetupChecksumTests(unittest.TestCase):
                     )
             self.assertFalse(path.exists())
 
+    # Setup installs yt-dlp through install_ytdlp_runtime since the unpacked
+    # build (AD-184): a staged folder, switched to only after its checksum and
+    # version check pass. These drive SetupWorker._install_ytdlp with a real
+    # zip in yt-dlp_win.zip's layout, so the unpack and switch run for real.
+    def _setup_installs_ytdlp(self, root, expected_sha=None, verify=None):
+        folder = root / "release"
+        folder.mkdir()
+        archive = folder / "yt-dlp_win.zip"
+        with zipfile.ZipFile(archive, "w") as bundle:
+            bundle.writestr("yt-dlp.exe", b"replacement helper")
+            bundle.writestr("_internal/base_library.zip", b"library")
+            bundle.writestr("_internal/certifi/py.typed", b"")
+        digest = expected_sha or hashlib.sha256(archive.read_bytes()).hexdigest()
+
+        def download(_url, path, **_kwargs):
+            shutil.copyfile(archive, path)
+            return path
+
+        def probe(path, timeout=15):
+            data = Path(path).read_bytes() if Path(path).is_file() else b""
+            return {b"previous verified helper": "2026.04.01",
+                    b"replacement helper": "2026.05.10"}.get(data, "")
+
+        real_verify = ad.verify_file_sha256
+        with mock.patch.object(ad, "INSTALL_DIR", root), \
+                mock.patch.object(ad, "YTDLP_PATH", ad.YTDLP_PATH), \
+                mock.patch.object(ad, "fetch_latest_ytdlp_tag", return_value="2026.05.10"), \
+                mock.patch.object(ad, "_fetch_small_text",
+                                  return_value="lockV2 yt-dlp/yt-dlp 2022.08.18.36 .+ Python 3\\.6\n"), \
+                mock.patch.object(ad, "fetch_expected_sha256", return_value=digest), \
+                mock.patch.object(ad, "download_file_atomic", side_effect=download), \
+                mock.patch.object(ad, "_probe_ytdlp_binary", side_effect=probe), \
+                mock.patch.object(ad, "verify_file_sha256",
+                                  side_effect=lambda *a: (verify(*a) if verify else None) or real_verify(*a)):
+            ad.SetupWorker()._install_ytdlp()
+
+    def _existing_ytdlp_copy(self, root):
+        dist = ad.ytdlp_dist.dist_root(root)
+        dist.mkdir(parents=True)
+        name = ad.ytdlp_dist.new_folder_name("2026.04.01")
+        (dist / name).mkdir()
+        (dist / name / "yt-dlp.exe").write_bytes(b"previous verified helper")
+        ad.ytdlp_dist.write_pointer(dist, name, "")
+        return dist, name
+
     def test_setup_worker_keeps_existing_binary_until_staged_checksum_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "yt-dlp.exe"
-            previous = b"previous verified helper"
-            replacement = b"replacement helper"
-            path.write_bytes(previous)
-            worker = ad.SetupWorker()
+            root = Path(tmp)
+            dist, old = self._existing_ytdlp_copy(root)
 
-            def fake_download(_url, staged, **_kwargs):
-                Path(staged).write_bytes(replacement)
+            def still_on_the_old_copy(staged, _expected):
+                self.assertNotIn(old, str(staged))
+                self.assertEqual(ad.ytdlp_dist.read_pointer(dist)["active"], old)
+                self.assertEqual((dist / old / "yt-dlp.exe").read_bytes(), b"previous verified helper")
 
-            def verify_staged(staged, _expected):
-                self.assertNotEqual(Path(staged), path)
-                self.assertEqual(path.read_bytes(), previous)
-                return True
-
-            with mock.patch.object(ad, "download_file_atomic", fake_download), \
-                    mock.patch.object(ad, "fetch_expected_sha256",
-                                      return_value="a" * 64), \
-                    mock.patch.object(ad, "verify_file_sha256",
-                                      side_effect=verify_staged):
-                installed = worker._download_verified_binary(
-                    "https://example.invalid/yt-dlp.exe", path,
-                    "https://example.invalid/yt-dlp.exe.sha256",
-                    asset_name="yt-dlp.exe", label="yt-dlp",
-                )
-
-            self.assertEqual(installed, path)
-            self.assertEqual(path.read_bytes(), replacement)
-            self.assertEqual(list(path.parent.glob(".yt-dlp.exe.*.verified")), [])
+            self._setup_installs_ytdlp(root, verify=still_on_the_old_copy)
+            pointer = ad.ytdlp_dist.read_pointer(dist)
+            self.assertNotEqual(pointer["active"], old)
+            self.assertEqual(pointer["previous"], old)
+            self.assertEqual((dist / pointer["active"] / "yt-dlp.exe").read_bytes(), b"replacement helper")
+            self.assertEqual((dist / old / "yt-dlp.exe").read_bytes(), b"previous verified helper")
+            self.assertEqual(sorted(p.name for p in dist.iterdir() if p.is_dir()),
+                             sorted([old, pointer["active"]]))
 
     def test_setup_worker_keeps_existing_binary_when_staged_checksum_fails(self):
         with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "yt-dlp.exe"
-            previous = b"previous verified helper"
-            path.write_bytes(previous)
-            worker = ad.SetupWorker()
-
-            def fake_download(_url, staged, **_kwargs):
-                Path(staged).write_bytes(b"bad replacement")
-
-            with mock.patch.object(ad, "download_file_atomic", fake_download), \
-                    mock.patch.object(ad, "fetch_expected_sha256",
-                                      return_value="0" * 64):
-                with self.assertRaises(RuntimeError):
-                    worker._download_verified_binary(
-                        "https://example.invalid/yt-dlp.exe", path,
-                        "https://example.invalid/yt-dlp.exe.sha256",
-                        asset_name="yt-dlp.exe", label="yt-dlp",
-                    )
-
-            self.assertEqual(path.read_bytes(), previous)
-            self.assertEqual(list(path.parent.glob(".yt-dlp.exe.*.verified")), [])
+            root = Path(tmp)
+            dist, old = self._existing_ytdlp_copy(root)
+            with self.assertRaises(RuntimeError):
+                self._setup_installs_ytdlp(root, expected_sha="0" * 64)
+            self.assertEqual(ad.ytdlp_dist.read_pointer(dist)["active"], old)
+            self.assertEqual((dist / old / "yt-dlp.exe").read_bytes(), b"previous verified helper")
+            self.assertEqual([p.name for p in dist.iterdir() if p.is_dir()], [old])
+            self.assertEqual([p.name for p in dist.iterdir() if p.suffix == ".zip"], [])
 
     def test_setup_worker_passes_ffmpeg_asset_name_to_checksum_manifest(self):
         with tempfile.TemporaryDirectory() as tmp:
