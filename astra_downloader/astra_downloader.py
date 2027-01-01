@@ -5497,6 +5497,11 @@ def _install_managed_executable(*, allow_downgrade=False, progress=None):
     if not is_frozen_app() or is_portable_mode() or is_onedir_build():
         return InstallResult(current)
     target = install_target_exe().resolve()
+    if Path(current).resolve() == target:
+        # The installed copy asking for its own path (shortcuts, browser
+        # hosts). Sending the release below made it drop its own install
+        # lock on every integration refresh, so the lock never held.
+        return InstallResult(target)
     report = progress or write_persistent_log
     # A running installed copy holds the install lock and lets go only for
     # a setup that isn't older than itself. Nothing running, or a copy from

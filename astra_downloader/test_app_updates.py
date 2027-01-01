@@ -149,6 +149,27 @@ class InstalledVersionEvidenceTests(unittest.TestCase):
                          ('active', '2.19.1', '2.19.0'))
         self.assertNotIn('errorCode', companion)
 
+    def test_the_installed_copy_never_releases_its_own_install_lock(self):
+        # Seen on a Windows 11 guest: the running copy logged "Setup for
+        # version 2.20.0 asked to replace this copy" twice with no setup
+        # running, because refreshing its shortcuts sent it the release.
+        downloaded = self.root / 'Downloads' / 'AstraDownloader.exe'
+        downloaded.parent.mkdir()
+        downloaded.write_bytes(b'MZ newer release')
+        common = dict(is_frozen_app=True, is_portable_mode=False, is_onedir_build=False)
+        for name, path, expected_sends in (('installed', self.exe, []),
+                                           ('download', downloaded, ['release-install-lock 2.20.0'])):
+            with self.subTest(name), \
+                    mock.patch.object(ad, 'APP_VERSION', '2.20.0'), \
+                    mock.patch.multiple(ad, **{k: mock.Mock(return_value=v) for k, v in common.items()}), \
+                    mock.patch.object(ad, 'current_executable_path', return_value=path), \
+                    mock.patch.object(ad, 'install_target_exe', return_value=self.exe), \
+                    mock.patch.object(ad, 'install_verified_copy', return_value=ad.InstallResult(self.exe)), \
+                    mock.patch.object(ad, 'send_instance_command', return_value=True) as send:
+                result = ad._install_managed_executable()
+            self.assertEqual(Path(result.target).resolve(), self.exe.resolve())
+            self.assertEqual([call.args[0] for call in send.call_args_list], expected_sends)
+
     def test_a_timed_out_probe_no_longer_lets_an_old_download_replace_the_install(self):
         # The 2026-11-23 sequence: stale v2.16.0 in Downloads, v2.18.1 installed,
         # its --version probe times out under load.
