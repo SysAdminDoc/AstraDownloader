@@ -7968,7 +7968,9 @@ class WindowsShellIntegrationTests(unittest.TestCase):
 
         listener = inspect.getsource(
             gui_module_for_tests().MainWindowCore._start_instance_command_listener)
-        self.assertIn("startswith('jump ')", listener)
+        # The listener takes jump and release-install-lock in one
+        # startswith tuple since the install lock (b551004).
+        self.assertRegex(listener, r"startswith\(\(?'jump '")
 
     def test_a_background_start_outranks_a_jump_argument(self):
         # A launch carrying both used to read as a jump, so a start-server
