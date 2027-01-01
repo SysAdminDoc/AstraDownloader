@@ -3565,9 +3565,16 @@ def install_ytdlp_runtime(config=None, *, release=None, progress_cb=None):
     previous = current if _probe_ytdlp_binary(current_exe) else pointer['previous']
     ytdlp_dist.write_pointer(root, name, previous)
     _set_ytdlp_path(ytdlp_dist.folder_exe(root, name))
+    if previous:
+        kept = previous
+    elif _ytdlp_legacy_path().is_file():
+        kept = 'the onefile yt-dlp.exe'
+    else:
+        # A fresh install has nothing older to fall back to.
+        kept = 'nothing yet'
     write_persistent_log(
         f'yt-dlp {version} ({release["channel"]}) is active from its own folder. '
-        f'Kept for rollback: {previous or "the onefile yt-dlp.exe"}.'
+        f'Kept for rollback: {kept}.'
     )
     return {'version': version, 'folder': name, 'previous': previous}
 
