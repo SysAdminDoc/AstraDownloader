@@ -2351,7 +2351,9 @@ for forbidden in (
         # Every balloon in the window goes through that helper.
         source = (Path(ad.__file__).resolve().parent / "gui.py").read_text(encoding="utf-8")
         self.assertNotIn("tray.showMessage(", source)
-        self.assertEqual(source.count("show_tray_message("), 8)
+        # One per balloon: the definition-free call sites in gui.py. When done
+        # (sleep or shut down) added the ninth.
+        self.assertEqual(source.count("show_tray_message("), 9)
         self.assertIn("self.tray_announcer = QLabel(self)", source)
 
     def test_repeating_the_same_status_says_nothing(self):
