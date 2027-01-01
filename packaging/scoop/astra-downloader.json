@@ -11,7 +11,7 @@
     "architecture": {
         "64bit": {
             "url": "https://github.com/SysAdminDoc/AstraDownloader/releases/download/v2.21.0/AstraDownloader-onedir.zip",
-            "hash": "09ae5630622fa6ddb778534a6825c9a2271123e213880dfa2466b83725796fa9",
+            "hash": "59173ffa0f14dede4b00920814486c05573cac57ea8a1f96be153aac30d42dae",
             "extract_dir": "AstraDownloader"
         }
     },
