@@ -81,7 +81,7 @@ try:
     from .installer import (
         InstallationError, InstallLockHolder, InstallResult, install_verified_copy,
     )
-    from .install_processes import stop_existing_installation
+    from .install_processes import canonical_path, running_image_paths, stop_existing_installation
     from .routes import (
         RateLimiter, _ServerAdapter, _build_wsgi_server,
         create_api as _owned_create_api,
@@ -249,7 +249,7 @@ except ImportError:  # Direct script / flat source-path compatibility.
     from installer import (
         InstallationError, InstallLockHolder, InstallResult, install_verified_copy,
     )
-    from install_processes import stop_existing_installation
+    from install_processes import canonical_path, running_image_paths, stop_existing_installation
     from routes import (
         RateLimiter, _ServerAdapter, _build_wsgi_server,
         create_api as _owned_create_api,
@@ -3428,6 +3428,20 @@ def _ytdlp_legacy_path():
     return INSTALL_DIR / YTDLP_LEGACY_NAME
 
 
+def _ytdlp_folder_in_use(folder):
+    """True while a yt-dlp.exe from ``folder`` runs, or when that can't be told.
+
+    A running yt-dlp loads parts of ``_internal`` only when it needs them, so
+    its folder must stay where it is until it exits.
+    """
+    try:
+        running = running_image_paths(ytdlp_dist.DIST_EXE)
+    except OSError:
+        # reason: an unreadable process list counts as in use, so the update waits
+        return True
+    return canonical_path(Path(folder) / ytdlp_dist.DIST_EXE) in running
+
+
 def _set_ytdlp_path(path):
     """Send every later yt-dlp spawn to ``path`` and forget the old copy's answers."""
     global YTDLP_PATH
@@ -3513,7 +3527,7 @@ def resolve_ytdlp_release(config):
 
 
 def install_ytdlp_runtime(config=None, *, release=None, progress_cb=None):
-    """Download yt-dlp's unpacked build into a new folder and switch to it.
+    """Download yt-dlp's unpacked build into the spare slot and switch to it.
 
     Callers hold _YTDLP_UPDATE_LOCK. The copy becomes active only after its
     zip matched the release's SHA2-256SUMS and the unpacked yt-dlp.exe
@@ -3549,8 +3563,23 @@ def install_ytdlp_runtime(config=None, *, release=None, progress_cb=None):
             raise RuntimeError(
                 f'The downloaded yt-dlp reports {version or "no version"} instead of {tag}.'
             )
-        name = ytdlp_dist.new_folder_name(version)
-        os.replace(staging, root / name)
+        pointer = ytdlp_dist.read_pointer(root)
+        current = pointer['active']
+        current_exe = ytdlp_dist.folder_exe(root, current) if current else _ytdlp_legacy_path()
+        # A broken copy being repaired doesn't push out the working one before it.
+        previous = current if _probe_ytdlp_binary(current_exe) else pointer['previous']
+        name = ytdlp_dist.slot_for_update(previous)
+        target = root / name
+        if target.exists():
+            if _ytdlp_folder_in_use(target):
+                raise RuntimeError(
+                    f'yt-dlp is still running from its {name} folder, so the update '
+                    'waits until that finishes.'
+                )
+            retired = ytdlp_dist.partial_folder(root)
+            os.replace(target, retired)
+            shutil.rmtree(retired, ignore_errors=True)
+        os.replace(staging, target)
     finally:
         try:
             archive.unlink(missing_ok=True)
@@ -3558,22 +3587,17 @@ def install_ytdlp_runtime(config=None, *, release=None, progress_cb=None):
             # reason: a leftover download is swept by the next startup prune
             pass
         shutil.rmtree(staging, ignore_errors=True)
-    pointer = ytdlp_dist.read_pointer(root)
-    current = pointer['active']
-    current_exe = ytdlp_dist.folder_exe(root, current) if current else _ytdlp_legacy_path()
-    # A broken copy being repaired doesn't push out the working one before it.
-    previous = current if _probe_ytdlp_binary(current_exe) else pointer['previous']
     ytdlp_dist.write_pointer(root, name, previous)
     _set_ytdlp_path(ytdlp_dist.folder_exe(root, name))
     if previous:
-        kept = previous
+        kept = f'the copy in the {previous} folder'
     elif _ytdlp_legacy_path().is_file():
         kept = 'the onefile yt-dlp.exe'
     else:
         # A fresh install has nothing older to fall back to.
         kept = 'nothing yet'
     write_persistent_log(
-        f'yt-dlp {version} ({release["channel"]}) is active from its own folder. '
+        f'yt-dlp {version} ({release["channel"]}) is active from the {name} folder. '
         f'Kept for rollback: {kept}.'
     )
     return {'version': version, 'folder': name, 'previous': previous}
@@ -3623,11 +3647,12 @@ def prune_ytdlp_copies():
 
 
 def _run_ytdlp_self_update(config, source_tag):
-    """Install the release the channel, pin and lock lines pick, in a new folder.
+    """Install the release the channel, pin and lock lines pick, in the spare slot.
 
     The copy in use is never written to. The release is downloaded, checked
-    against SHA2-256SUMS, unpacked into a folder of its own and run once
-    before active.json points at it. If it then fails from the active path,
+    against SHA2-256SUMS, unpacked and run once, then moved into the slot
+    folder that isn't in use (once no yt-dlp runs from it) before active.json
+    points at it. If it then fails from the active path,
     the previous copy is switched back. A onefile install moves to the
     unpacked build on its first update, even when its version is current.
     """

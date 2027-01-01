@@ -550,7 +550,7 @@ class SetupWorkerCore(QThread):
         return True
 
     def _install_ytdlp(self):
-        """Download yt-dlp's unpacked build into a folder of its own and use it."""
+        """Download yt-dlp's unpacked build into its spare slot folder and use it."""
         self.log.emit("Downloading yt-dlp...")
         self.progress.emit(10)
         installed = self._dependencies['install_ytdlp_runtime'](

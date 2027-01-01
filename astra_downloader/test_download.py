@@ -3017,14 +3017,50 @@ class SetupChecksumTests(unittest.TestCase):
                                   side_effect=lambda *a: (verify(*a) if verify else None) or real_verify(*a)):
             ad.SetupWorker()._install_ytdlp()
 
-    def _existing_ytdlp_copy(self, root):
+    def _existing_ytdlp_copy(self, root, name="a"):
         dist = ad.ytdlp_dist.dist_root(root)
         dist.mkdir(parents=True)
-        name = ad.ytdlp_dist.new_folder_name("2026.04.01")
         (dist / name).mkdir()
         (dist / name / "yt-dlp.exe").write_bytes(b"previous verified helper")
         ad.ytdlp_dist.write_pointer(dist, name, "")
         return dist, name
+
+    def test_updates_take_turns_in_two_fixed_folders(self):
+        # A firewall or antivirus rule is made for a path, so every copy lives
+        # in yt-dlp\a or yt-dlp\b and an update replaces the one not in use.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dist, _old = self._existing_ytdlp_copy(root)
+            self._setup_installs_ytdlp(root)
+            self.assertEqual(ad.ytdlp_dist.read_pointer(dist), {"active": "b", "previous": "a"})
+            shutil.rmtree(root / "release")
+            self._setup_installs_ytdlp(root)
+            self.assertEqual(ad.ytdlp_dist.read_pointer(dist), {"active": "a", "previous": "b"})
+            self.assertEqual((dist / "a" / "yt-dlp.exe").read_bytes(), b"replacement helper")
+            self.assertEqual(sorted(p.name for p in dist.iterdir()), ["a", "active.json", "b"])
+
+    def test_update_waits_while_yt_dlp_runs_from_the_spare_folder(self):
+        # A long download can still be running the copy before the active
+        # one. Its folder is left alone, and a real process from it counts.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            dist, _active = self._existing_ytdlp_copy(root)
+            (dist / "b").mkdir()
+            shutil.copyfile(r"C:\Windows\System32\PING.EXE", dist / "b" / "yt-dlp.exe")
+            ad.ytdlp_dist.write_pointer(dist, "a", "b")
+            running = subprocess.Popen(
+                [str(dist / "b" / "yt-dlp.exe"), "-n", "30", "127.0.0.1"],
+                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+            try:
+                with self.assertRaisesRegex(RuntimeError, "still running from its b folder"):
+                    self._setup_installs_ytdlp(root)
+                self.assertEqual(ad.ytdlp_dist.read_pointer(dist), {"active": "a", "previous": "b"})
+                self.assertEqual(sorted(p.name for p in dist.iterdir()), ["a", "active.json", "b"])
+            finally:
+                running.kill()
+                running.wait()
 
     def test_setup_worker_keeps_existing_binary_until_staged_checksum_passes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -3032,7 +3068,7 @@ class SetupChecksumTests(unittest.TestCase):
             dist, old = self._existing_ytdlp_copy(root)
 
             def still_on_the_old_copy(staged, _expected):
-                self.assertNotIn(old, str(staged))
+                self.assertNotIn(dist / old, Path(staged).parents)
                 self.assertEqual(ad.ytdlp_dist.read_pointer(dist)["active"], old)
                 self.assertEqual((dist / old / "yt-dlp.exe").read_bytes(), b"previous verified helper")
 

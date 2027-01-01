@@ -2086,8 +2086,8 @@ def _register_system_routes(api, context, dependencies):
         - 409 when another yt-dlp update is already running.
         - 503 when yt-dlp.exe is not present.
 
-        Running downloads don't block it. The update goes into a new
-        folder, so a download keeps the copy it started with.
+        Running downloads don't block it. The update goes into the slot
+        folder not in use, so a download keeps the copy it started with.
 
         Returns the structured result from ``_run_ytdlp_self_update``
         so the popup can show ``version_before -> version_after`` and

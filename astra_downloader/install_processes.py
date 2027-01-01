@@ -294,6 +294,34 @@ def _child_first(captured, live):
     return sorted(live, key=lambda item: (depth(item), item.created), reverse=True)
 
 
+def running_image_paths(exe_name, *, backend=None):
+    """Canonical image paths of the running processes named ``exe_name``.
+
+    A process that exits, or can't be opened, while the list is read is left
+    out. Raises OSError when the process list itself can't be read, so a
+    caller deciding whether files are in use can treat that as "yes".
+    """
+    backend = backend or _WindowsProcesses()
+    wanted = str(exe_name).casefold()
+    paths = set()
+    for entry in backend.snapshot().values():
+        if entry.name.casefold() != wanted:
+            continue
+        try:
+            process = backend.identity(entry.pid)
+        except OSError:
+            # reason: another user's or an exiting process can't be read, and isn't ours
+            continue
+        if process is not None:
+            paths.add(process.path)
+    return paths
+
+
+def canonical_path(path):
+    """The form ``running_image_paths`` reports, for comparing against it."""
+    return _canonical_path(path)
+
+
 def _find_existing(backend, target, control_port, installer_pid):
     rows = backend.snapshot()
     installer = backend.identity(installer_pid)

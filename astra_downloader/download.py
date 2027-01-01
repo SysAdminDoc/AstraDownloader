@@ -5178,7 +5178,7 @@ class DownloadManagerCore:
                 self._schedule()
                 # A failure a newer yt-dlp usually fixes asks for a check
                 # right away, even with other downloads running, since the
-                # update goes into a new folder. The routine check waits
+                # update goes into the slot folder not in use. The routine check waits
                 # for the queue to go idle.
                 if (dl.auto_attempts
                         and dl.auto_retry_code in UPDATE_RELATED_FAILURES
@@ -8440,7 +8440,7 @@ class DownloadManagerCore:
 
         Called when the queue drains to idle, and right after a download
         fails in a way a newer yt-dlp usually fixes. The updater checks once
-        per interval and installs into a new folder, so a running download
+        per interval and installs into the slot folder not in use, so a running download
         keeps its copy. This keeps yt-dlp current without a new extension or
         companion build. Best-effort and fully swallowed, because an update
         hiccup must never fail a download."""

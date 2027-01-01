@@ -5,13 +5,16 @@ starts, which costs about 0.7 s on each probe, download and subscription scan.
 ``yt-dlp_win.zip`` holds the same program already unpacked: ``yt-dlp.exe``
 beside an ``_internal`` folder. It has no updater, so Astra does what yt-dlp's
 own updater does (pick the release, honour the ``_update_spec`` lock lines,
-check the SHA-256) and keeps every copy in a folder of its own. An update
-writes a new folder and then points at it, so it never touches files that a
-running probe or download has open.
+check the SHA-256) and keeps two copies in the fixed folders ``a`` and ``b``.
+An update replaces the folder that isn't in use and then points at it, so it
+never touches files that a running probe or download has open. The two paths
+never change, so a firewall or antivirus rule made for them keeps working
+across updates.
 
 ``active.json`` in the root names the folder in use and the one before it,
 which is the copy a rollback or self-repair goes back to. An empty name means
-the onefile ``yt-dlp.exe`` an older version of Astra installed.
+the onefile ``yt-dlp.exe`` an older version of Astra installed. Any other
+valid name still resolves, and ages out as updates fill the two slots.
 """
 
 import json
@@ -34,6 +37,7 @@ CHANNEL_REPOS = {
     'nightly': 'yt-dlp/yt-dlp-nightly-builds',
 }
 PARTIAL_PREFIX = '.partial-'
+SLOTS = ('a', 'b')
 
 _VERSION_RE = re.compile(r'(\d+\.)*\d+')
 _FOLDER_RE = re.compile(r'[0-9A-Za-z][0-9A-Za-z._-]{0,63}')
@@ -126,14 +130,14 @@ def owning_folder(root, exe_path):
     return name if _valid_folder_name(name) else ''
 
 
-def new_folder_name(version):
-    """A fresh folder name for one copy of ``version``.
+def slot_for_update(keep):
+    """The fixed folder a new copy goes into: the slot that isn't ``keep``.
 
-    The random tail keeps a reinstall of the same version (a repair) out of
-    the folder the broken copy is in.
+    ``keep`` is the copy the update must leave alone, the working one in use,
+    or during a repair of a broken one, the previous copy. Anything that
+    isn't a slot (the onefile copy, an older folder name) keeps neither.
     """
-    version = re.sub(r'[^0-9A-Za-z.]', '', str(version or ''))[:40] or 'unknown'
-    return f'{version}-{uuid.uuid4().hex[:8]}'
+    return SLOTS[1] if keep == SLOTS[0] else SLOTS[0]
 
 
 def partial_folder(root):

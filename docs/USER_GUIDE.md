@@ -46,7 +46,7 @@ A failed check runs again after 15 minutes. The server log says what was fixed. 
 
 Every 15 seconds the app also makes sure its local server is still up, and starts it again if it stopped. A server you stopped yourself stays stopped.
 
-Some problems still need you. Astra can't sign in to a site for you, free up disk space or reach a site that's down. If antivirus software keeps deleting yt-dlp or FFmpeg files, allow the Astra Downloader folder in that program. The log names the file each time.
+Some problems still need you. Astra can't sign in to a site for you, free up disk space or reach a site that's down. If antivirus software keeps deleting yt-dlp or FFmpeg files, allow the Astra Downloader folder in that program. The log names the file each time. A firewall that allows programs one at a time needs `AstraDownloader.exe` plus the two yt-dlp copies, `yt-dlp\a\yt-dlp.exe` and `yt-dlp\b\yt-dlp.exe`, all in the Astra Downloader folder. Those paths stay the same when yt-dlp updates, though the `b` copy only appears with a later update.
 
 ## Find a setting
 
