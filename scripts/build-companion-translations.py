@@ -858,10 +858,10 @@ CATALOGS = {
             "Die Downloads sind fertig. Der PC wechselt in {time} in den Energiesparmodus.",
         "The downloads are done. The PC shuts down in {time}.":
             "Die Downloads sind fertig. Der PC fährt in {time} herunter.",
-        "Could not put the PC to sleep: {error}":
-            "Der PC konnte nicht in den Energiesparmodus wechseln: {error}",
-        "Could not shut down the PC: {error}":
-            "Der PC konnte nicht heruntergefahren werden: {error}",
+        "Could not put the PC to sleep: {error} Choose Sleep from the Start menu instead.":
+            "Der PC konnte nicht in den Energiesparmodus wechseln: {error} Wählen Sie stattdessen im Startmenü „Energie sparen“.",
+        "Could not shut down the PC: {error} Choose Shut down from the Start menu instead.":
+            "Der PC konnte nicht heruntergefahren werden: {error} Wählen Sie stattdessen im Startmenü „Herunterfahren“.",
         "Delete file":
             "Datei löschen",
         "Moved to the Recycle Bin.":

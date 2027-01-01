@@ -835,12 +835,12 @@
       <translation>The downloads are done. The PC shuts down in {time}.</translation>
     </message>
     <message>
-      <source>Could not put the PC to sleep: {error}</source>
-      <translation>Could not put the PC to sleep: {error}</translation>
+      <source>Could not put the PC to sleep: {error} Choose Sleep from the Start menu instead.</source>
+      <translation>Could not put the PC to sleep: {error} Choose Sleep from the Start menu instead.</translation>
     </message>
     <message>
-      <source>Could not shut down the PC: {error}</source>
-      <translation>Could not shut down the PC: {error}</translation>
+      <source>Could not shut down the PC: {error} Choose Shut down from the Start menu instead.</source>
+      <translation>Could not shut down the PC: {error} Choose Shut down from the Start menu instead.</translation>
     </message>
     <message>
       <source>Download resumed.</source>

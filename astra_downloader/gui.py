@@ -7168,9 +7168,9 @@ class MainWindowCore(
                 self._append_log("The PC woke from sleep.")
             return
         if action == "sleep":
-            message = tr_format("Could not put the PC to sleep: {error}", error=error)
+            message = tr_format("Could not put the PC to sleep: {error} Choose Sleep from the Start menu instead.", error=error)
         else:
-            message = tr_format("Could not shut down the PC: {error}", error=error)
+            message = tr_format("Could not shut down the PC: {error} Choose Shut down from the Start menu instead.", error=error)
         self._append_log(message)
         self._set_quick_download_status(message, "error")
 

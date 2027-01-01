@@ -835,12 +835,12 @@
       <translation>Die Downloads sind fertig. Der PC fährt in {time} herunter.</translation>
     </message>
     <message>
-      <source>Could not put the PC to sleep: {error}</source>
-      <translation>Der PC konnte nicht in den Energiesparmodus wechseln: {error}</translation>
+      <source>Could not put the PC to sleep: {error} Choose Sleep from the Start menu instead.</source>
+      <translation>Der PC konnte nicht in den Energiesparmodus wechseln: {error} Wählen Sie stattdessen im Startmenü „Energie sparen“.</translation>
     </message>
     <message>
-      <source>Could not shut down the PC: {error}</source>
-      <translation>Der PC konnte nicht heruntergefahren werden: {error}</translation>
+      <source>Could not shut down the PC: {error} Choose Shut down from the Start menu instead.</source>
+      <translation>Der PC konnte nicht heruntergefahren werden: {error} Wählen Sie stattdessen im Startmenü „Herunterfahren“.</translation>
     </message>
     <message>
       <source>Download resumed.</source>
